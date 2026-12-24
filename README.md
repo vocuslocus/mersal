@@ -40,4 +40,6 @@ cp app/build/outputs/apk/release/app-release.apk ../docs/mersal.apk
 
 ## المكان والمكافآت
 
+الرسالة يلي انبعتت ما بتنلغى. استرجاع كلمة السر برمز بيطلع مرة وحدة عند التسجيل، والخادم بيحفظ بصمتو بس.
+
 مكان المستخدم بيجي من GPS الجهاز بس، وبينحفظ مقرّب لحوالي 10 كم. الطوابع والرتب والمهمة الأسبوعية بينحسبوا بالخادم (`db/002_rewards.sql`، بعد `db/001_schema.sql`)، وشكلهم بـ `docs/album.js`. فحصهم: `psql -v ON_ERROR_STOP=1 -f test/rewards.sql`.

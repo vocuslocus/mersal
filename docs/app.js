@@ -23,7 +23,7 @@
   const when = t => Math.abs(t - now()) > 200 * 864e5 ? dayY.format(t) : day.format(t);
   const ERR = {
     bad_handle: 'اسم المستخدم لازم يكون 3 إلى 20 حرف إنكليزي صغير أو رقم أو _', bad_pass: 'كلمة السر لازم تكون 8 أحرف على الأقل', taken: 'اسم المستخدم مأخوذ، جرّب غيرو',
-    bad_login: 'اسم المستخدم أو كلمة السر غلط', locked: 'محاولات كتير. جرّب بعد 10 دقايق', no_user: 'ما في حدا بهالاسم. تأكد من التهجئة', self: 'هاد إنت! اختار «لنفسي» لتبعت لحالك',
+    bad_login: 'اسم المستخدم أو كلمة السر غلط', bad_code: 'اسم المستخدم أو رمز الاسترجاع غلط', bad_pass_now: 'كلمة السر غلط', locked: 'محاولات كتير. جرّب بعد 10 دقايق', no_user: 'ما في حدا بهالاسم. تأكد من التهجئة', self: 'هاد إنت! اختار «لنفسي» لتبعت لحالك',
     blocked: 'ما فيك تبعت لهالشخص', limit: 'وصلت لحد 100 رسالة باليوم. جرّب بكرا', hours: 'السرعة هيك بتخلي الرحلة أطول من 10 سنين. زيد السرعة', legs: 'ما قدرنا نحسب الطريق. جرّب وسيلة تانية', empty: 'الرسالة فاضية', not_yet: 'الرسالة لسا ما وصلت', paper: 'هالورق لسا مقفول', gps: 'ما قدرنا نحدد مكانك. شغّل خدمة الموقع (GPS) وجرّب مرة تانية', gps_denied: 'مرسال بيشتغل بمكانك الحقيقي بس. اسمح بالموقع من إعدادات المتصفح أو التطبيق، وجرّب مرة تانية', net: 'ما في اتصال. تأكد من الإنترنت وجرّب مرة تانية'
   };
   const PATHS = { mix: 'مختلط', land: 'بر', sea: 'بحر', air: 'جو' }, KIND = { land: 'بر', sea: 'بحر', air: 'جو', wait: 'فرز' };
@@ -236,7 +236,7 @@
   const spot = l => { const q = locate(l.legs, progress(l)), c = nearest(q.at)[1][0]; return (q.kind === 'wait' ? 'بالفرز قرب ' : { sea: 'بالبحر، أقرب مدينة ', air: 'بالجو، أقرب مدينة ', land: 'عالطريق قرب ' }[q.kind]) + c; };
   function renderTransit() {
     const L = moving(); if (!L.some(l => l.id === current)) current = null;
-    $('transit').innerHTML = L.map(l => `<article class="letter"><button class="lt" data-focus="${esc(l.id)}" aria-pressed="${l.id === current}">${head(l)}<div><b>${party(l)}</b><span>${esc(l.title)}، ${esc(l.from_place)} ← ${esc(l.to_place)}</span></div></button><div class="bar"><i data-bar="${esc(l.id)}"></i></div><div class="foot"><span data-left="${esc(l.id)}"></span>${l.mine ? `<button class="link" data-recall="${esc(l.id)}">رجّعها</button>` : ''}</div><div data-spot="${esc(l.id)}" class="hint"></div></article>`).join('') ||
+    $('transit').innerHTML = L.map(l => `<article class="letter"><button class="lt" data-focus="${esc(l.id)}" aria-pressed="${l.id === current}">${head(l)}<div><b>${party(l)}</b><span>${esc(l.title)}، ${esc(l.from_place)} ← ${esc(l.to_place)}</span></div></button><div class="bar"><i data-bar="${esc(l.id)}"></i></div><div class="foot"><span data-left="${esc(l.id)}"></span></div><div data-spot="${esc(l.id)}" class="hint"></div></article>`).join('') ||
       '<p class="empty">ما في رسائل بالطريق. اكتب وحدة واختار مين بيوصّلها، وبتشوفها عم تمشي عالخريطة.</p>';
     tickList(); if (view === 'transit') showLetters(L, current);
   }
@@ -245,10 +245,9 @@
   }
   // Two taps instead of a dialog: the button asks, then acts.
   const twice = (b, ask) => { if (b.dataset.sure) return true; const t = b.textContent; b.dataset.sure = 1; b.textContent = ask; setTimeout(() => { delete b.dataset.sure; b.textContent = t; }, 4000); return false; };
-  $('transit').onclick = async e => {
-    const f = e.target.closest('[data-focus]'), r = e.target.closest('[data-recall]');
+  $('transit').onclick = e => {
+    const f = e.target.closest('[data-focus]');
     if (f) { current = current === f.dataset.focus ? null : f.dataset.focus; renderTransit(); }
-    if (r && twice(r, 'أكيد؟ رح تنحذف')) try { await call('remove_letter', { p_id: r.dataset.recall }); await sync(); } catch (x) { net(ERR[x.message] || ERR.net); }
   };
   const opened = new Set(), gifts = new Map();
   function renderInbox() {
@@ -289,21 +288,33 @@
     $('a-gps').disabled = false;
   };
   document.querySelector('#v-auth .seg').onclick = e => {
-    const b = e.target.closest('button'); if (!b) return; mode = b.dataset.auth; say($('a-err'));
-    document.querySelectorAll('[data-auth]').forEach(x => x.setAttribute('aria-pressed', x === b));
-    document.querySelectorAll('#authform .new').forEach(x => x.hidden = mode === 'login');
-    $('a-pass').autocomplete = mode === 'login' ? 'current-password' : 'new-password'; $('a-go').textContent = mode === 'login' ? 'ادخل' : 'افتح صندوق بريدي';
+    const b = e.target.closest('button'); if (b) setMode(b.dataset.auth);
   };
+  function setMode(m) {
+    mode = m; say($('a-err')); const tab = m === 'signup' ? 'signup' : 'login', reset = m === 'reset';
+    document.querySelectorAll('[data-auth]').forEach(x => x.setAttribute('aria-pressed', x.dataset.auth === tab));
+    document.querySelectorAll('#authform .new').forEach(x => x.hidden = m !== 'signup');
+    $('a-code-row').hidden = $('a-reset-hint').hidden = !reset; $('a-forgot').hidden = m !== 'login'; $('a-pass').value = '';
+    $('a-pass-t').textContent = reset ? 'كلمة السر الجديدة' : 'كلمة السر';
+    $('a-pass').autocomplete = m === 'login' ? 'current-password' : 'new-password'; $('a-go').textContent = { login: 'ادخل', signup: 'افتح صندوق بريدي', reset: 'غيّر كلمة السر' }[m];
+  }
+  $('a-reset').onclick = () => { setMode('reset'); $(($('a-handle').value ? 'a-code' : 'a-handle')).focus(); };
+  function showCode(c) { $('code-v').textContent = c; $('code').showModal(); }
+  $('code').oncancel = e => e.preventDefault();
+  $('code-ok').onclick = () => { $('code').close(); $('code-v').textContent = ''; };
+  $('code-copy').onclick = async () => { try { await navigator.clipboard.writeText($('code-v').textContent); $('code-copy').textContent = 'انتسخ'; } catch { getSelection().selectAllChildren($('code-v')); $('code-copy').textContent = 'محدّد، انسخو'; } setTimeout(() => $('code-copy').textContent = 'انسخو', 2000); };
+  $('codeform').onsubmit = async e => { e.preventDefault(); say($('c-err')); try { const r = await call('new_code', { p_pass: $('c-pass').value }); $('c-pass').value = ''; showCode(r.code); await sync(); renderMe(); } catch (x) { say($('c-err'), x); } };
   $('authform').onsubmit = async e => {
     e.preventDefault(); say($('a-err')); const hd = $('a-handle').value.trim().toLowerCase(), pw = $('a-pass').value, er = t => { $('a-err').textContent = t; };
     if (mode === 'signup') {
       if (!$('a-name').value.trim()) return er('اكتب اسمك'); if (!/^[a-z0-9_]{3,20}$/.test(hd)) return er(ERR.bad_handle);
       if (pw.length < 8) return er(ERR.bad_pass); if (new TextEncoder().encode(pw).length > 72) return er('كلمة السر طويلة كتير'); if (!here) return er('اضغط «حدّد مكاني» أول شي');
     }
+    if (mode === 'reset') { if (!$('a-code').value.trim()) return er('اكتب رمز الاسترجاع'); if (pw.length < 8) return er(ERR.bad_pass); if (new TextEncoder().encode(pw).length > 72) return er('كلمة السر طويلة كتير'); }
     $('a-go').disabled = true;
     try {
-      const v = here, r = mode === 'login' ? await rpc('login', { p_handle: hd, p_pass: pw }) : await rpc('signup', { p_handle: hd, p_name: $('a-name').value.trim(), p_pass: pw, p_place: v.place, p_lat: v.lat, p_lon: v.lon, p_country: v.country });
-      token = r.token; mem.set('token', token); $('a-pass').value = ''; await sync(); history.replaceState(null, '', '#write'); go();
+      const v = here, r = mode === 'reset' ? await rpc('reset_pass', { p_handle: hd, p_code: $('a-code').value, p_pass: pw }) : mode === 'login' ? await rpc('login', { p_handle: hd, p_pass: pw }) : await rpc('signup', { p_handle: hd, p_name: $('a-name').value.trim(), p_pass: pw, p_place: v.place, p_lat: v.lat, p_lon: v.lon, p_country: v.country });
+      token = r.token; mem.set('token', token); $('a-pass').value = $('a-code').value = ''; if (r.code) showCode(r.code); if (mode === 'reset') setMode('login'); await sync(); history.replaceState(null, '', '#write'); go();
       native?.session(token, MERSAL.url, MERSAL.key);
     } catch (x) { say($('a-err'), x); }
     $('a-go').disabled = false;
@@ -319,7 +330,7 @@
     try { await movePlace(0); renderMe(); } catch (x) { say($('m-err'), x); }
     $('m-gps').disabled = false;
   };
-  const renderMe = () => { $('m-where').textContent = `${S.me.place}${S.me.country ? '، ' + album.country(S.me.country) : ''}`; anim = null; map.show([], [{ at: LL(S.me), label: S.me.place }]); map.fit([[+S.me.lon - 12, +S.me.lat - 7], [+S.me.lon + 12, +S.me.lat + 7]]); };
+  const renderMe = () => { $('code-state').textContent = S.me.code ? 'عندك رمز محفوظ. إذا طلّعت واحد جديد، القديم بيبطل.' : 'ما عندك رمز لسا. طلّع واحد هلق، لأن بدونو ما فيك ترجّع حسابك إذا نسيت كلمة السر.'; $('codebox').open = !S.me.code; $('m-where').textContent = `${S.me.place}${S.me.country ? '، ' + album.country(S.me.country) : ''}`; anim = null; map.show([], [{ at: LL(S.me), label: S.me.place }]); map.fit([[+S.me.lon - 12, +S.me.lat - 7], [+S.me.lon + 12, +S.me.lat + 7]]); };
   $('invite').onclick = async () => {
     const t = `راسلني على مرسال، رسايل بتسافر المسافة الحقيقية. اسمي هونيك ${S.me.handle}\nhttps://vocuslocus.github.io/mersal/?add=${S.me.handle}`;
     if (native?.share) return native.share(t);
@@ -398,7 +409,7 @@
   // On phones the map steps aside while the keyboard is up.
   // Bring the map back a moment after typing ends, or the layout moves under the finger and the tap is lost.
   const typing = e => {
-    clearTimeout(typing.t); const on = e.type === 'focusin' && e.target.matches('textarea,#add-handle,#a-name,#a-handle,#a-pass,#d-pass');
+    clearTimeout(typing.t); const on = e.type === 'focusin' && e.target.matches('textarea,#add-handle,#a-name,#a-handle,#a-pass,#a-code,#c-pass,#d-pass');
     if (on) document.body.classList.add('typing'); else typing.t = setTimeout(() => document.body.classList.remove('typing'), 300);
   };
   document.addEventListener('focusin', typing); document.addEventListener('focusout', typing);

@@ -1,6 +1,7 @@
--- Stamps, ranks, weekly missions, bridges between friends, and GPS-based places.
+-- Password recovery, letters that cannot be recalled,
+-- stamps, ranks, weekly missions, bridges between friends, and GPS-based places.
 alter table app.users add column country text check (country ~ '^[A-Z0-9]{3}$'), add column km float8 not null default 0,
-  add column loc_at timestamptz;
+  add column loc_at timestamptz, add column recovery bytea;
 alter table app.contacts add column n int not null default 0, add column km float8 not null default 0;
 alter table app.letters add column from_country text, add column to_country text, add column km float8 not null default 0,
   add column paper smallint not null default 0, add column road jsonb;
@@ -60,6 +61,42 @@ begin
   return g;
 end $$;
 
+-- There is no email, so a 60-bit code shown once is the way back in. Only its hash is kept.
+create function app.new_code(p_user uuid) returns text language plpgsql security definer set search_path = '' as $$
+declare b bytea := extensions.gen_random_bytes(12); c text := '';
+begin
+  for i in 0..11 loop c := c || substr('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', get_byte(b, i) % 32 + 1, 1); end loop;
+  update app.users set recovery = extensions.digest(c, 'sha256') where id = p_user;
+  return substr(c, 1, 4) || '-' || substr(c, 5, 4) || '-' || substr(c, 9, 4);
+end $$;
+create function public.new_code(p_token text, p_pass text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare me uuid := app.uid(p_token);
+begin
+  if not exists (select 1 from app.users where id = me and pass = extensions.crypt(coalesce(p_pass, ''), pass)) then return '{"error":"bad_pass_now"}'; end if;
+  return jsonb_build_object('code', app.new_code(me));
+end $$;
+-- A code works once: it sets the password, signs every device out and hands back a fresh code.
+create function public.reset_pass(p_handle text, p_code text, p_pass text) returns jsonb language plpgsql security definer set search_path = '' as $$
+declare u uuid;
+begin
+  if p_pass is null or char_length(p_pass) < 8 or octet_length(p_pass) > 72 then return '{"error":"bad_pass"}'; end if;
+  select id into u from app.users where handle = lower(trim(p_handle))
+    and recovery = extensions.digest(regexp_replace(upper(coalesce(p_code, '')), '[^A-Z0-9]', '', 'g'), 'sha256') for update;
+  if u is null then return '{"error":"bad_code"}'; end if;
+  update app.users set pass = extensions.crypt(p_pass, extensions.gen_salt('bf', 10)), fails = 0, locked_until = null where id = u;
+  delete from app.sessions where user_id = u;
+  return jsonb_build_object('token', app.new_session(u), 'code', app.new_code(u));
+end $$;
+
+-- A letter that has left cannot be called back; one that has arrived can be cleared from your own list.
+create or replace function public.remove_letter(p_token text, p_id uuid) returns void language plpgsql security definer set search_path = '' as $$
+declare me uuid := app.uid(p_token);
+begin
+  update app.letters set sender_hid = sender_hid or sender = me, recipient_hid = recipient_hid or recipient = me
+    where id = p_id and arrives_at <= now() and me in (sender, recipient);
+  delete from app.letters where id = p_id and sender_hid and recipient_hid;
+end $$;
+
 drop function public.signup(text,text,text,text,float8,float8);
 create function public.signup(p_handle text, p_name text, p_pass text, p_place text, p_lat float8, p_lon float8, p_country text default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
@@ -71,7 +108,7 @@ begin
   values (hd, trim(p_name), extensions.crypt(p_pass, extensions.gen_salt('bf', 10)), trim(p_place), p_lat, p_lon, p_country, now())
   on conflict (handle) do nothing returning id into u;
   if u is null then return '{"error":"taken"}'; end if;
-  return jsonb_build_object('token', app.new_session(u));
+  return jsonb_build_object('token', app.new_session(u), 'code', app.new_code(u));
 end $$;
 
 -- Your place now comes from the device only.
@@ -150,11 +187,11 @@ begin
     (select string_agg(concat_ws('|', u.id, u.name, u.place, u.lat, u.lon, c.blocked, c.n), ',' order by u.id)
       from app.contacts c join app.users u on u.id = c.other where c.owner = me), '#',
     (select concat_ws('|', sum(n), count(*)) from app.stamps where user_id = me), '#',
-    (select concat_ws('|', name, place, lat, lon, km, loc_at) from app.users where id = me))) into sig;
+    (select concat_ws('|', name, place, lat, lon, km, loc_at, recovery is not null) from app.users where id = me))) into sig;
   if sig = p_sig then return jsonb_build_object('now', now(), 'same', true); end if;
   return jsonb_build_object(
     'now', now(), 'sig', sig, 'week', app.week(), 'mission', app.mission(),
-    'me', (select jsonb_build_object('id',id,'handle',handle,'name',name,'place',place,'lat',lat,'lon',lon,'country',country,'km',km,'rank',app.rank(km),'loc_at',loc_at) from app.users where id = me),
+    'me', (select jsonb_build_object('id',id,'handle',handle,'name',name,'place',place,'lat',lat,'lon',lon,'country',country,'km',km,'rank',app.rank(km),'loc_at',loc_at,'code',recovery is not null) from app.users where id = me),
     'stamps', coalesce((select jsonb_agg(jsonb_build_object('key',key,'n',n,'rarity',rarity,'at',first_at) order by last_at desc) from app.stamps where user_id = me), '[]'),
     'people', coalesce((select jsonb_agg(jsonb_build_object('id',u.id,'handle',u.handle,'name',u.name,'place',u.place,'lat',u.lat,'lon',u.lon,'n',c.n,'km',c.km) order by u.name)
       from app.contacts c join app.users u on u.id = c.other where c.owner = me and not c.blocked), '[]'),
@@ -175,7 +212,7 @@ begin
 end $$;
 
 revoke all on all functions in schema app from public;
-revoke all on function public.signup(text,text,text,text,float8,float8,text), public.set_name(text,text), public.set_place(text,text,float8,float8,text),
+revoke all on function public.signup(text,text,text,text,float8,float8,text), public.new_code(text,text), public.reset_pass(text,text,text), public.set_name(text,text), public.set_place(text,text,float8,float8,text),
   public.send_letter(text,uuid,text,text,text,text,float8,jsonb,float8,int,jsonb) from public, authenticated;
-grant execute on function public.signup(text,text,text,text,float8,float8,text), public.set_name(text,text), public.set_place(text,text,float8,float8,text),
+grant execute on function public.signup(text,text,text,text,float8,float8,text), public.new_code(text,text), public.reset_pass(text,text,text), public.set_name(text,text), public.set_place(text,text,float8,float8,text),
   public.send_letter(text,uuid,text,text,text,text,float8,jsonb,float8,int,jsonb) to anon;

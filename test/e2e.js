@@ -2,11 +2,11 @@
 // BASE=http://localhost:8123 node test/e2e.js [screenshot-dir]
 const { chromium } = require('playwright'), assert = require('assert'), dir = process.argv[2];
 (async () => {
-  const b = await chromium.launch(), base = process.env.BASE || 'http://localhost:8123', tag = Date.now().toString(36), errs = [];
+  const b = await chromium.launch(), base = process.env.BASE || 'http://localhost:8123', tag = Date.now().toString(36), errs = [], codes = {};
   const open = async (vp, o = {}) => { const c = await b.newContext({ viewport: vp, locale: 'ar', reducedMotion: 'reduce', permissions: ['geolocation'], ...o }), p = await c.newPage(); p.setDefaultTimeout(10000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => m.type() === 'error' && errs.push(m.text())); await p.goto(base); return p; };
   const shot = (p, n) => dir && p.screenshot({ path: `${dir}/${n}.png` });
   const join = async (p, name, handle, city) => {
-    await p.fill('#a-name', name); await p.fill('#a-handle', handle); await p.fill('#a-pass', 'correct-horse'); await p.context().setGeolocation(city); await p.click('#a-gps'); await p.waitForFunction(() => document.querySelector('#a-where').textContent.startsWith('إنت')); await p.click('#a-go'); await p.waitForSelector('#v-write:not([hidden])');
+    await p.fill('#a-name', name); await p.fill('#a-handle', handle); await p.fill('#a-pass', 'correct-horse'); await p.context().setGeolocation(city); await p.click('#a-gps'); await p.waitForFunction(() => document.querySelector('#a-where').textContent.startsWith('إنت')); await p.click('#a-go'); await p.waitForSelector('#code[open]'); codes[handle] = await p.textContent('#code-v'); await p.waitForTimeout(300); await shot(p, 'code'); await p.click('#code-ok'); await p.waitForSelector('#v-write:not([hidden])');
   };
   const [A, B] = await Promise.all([open({ width: 1240, height: 860 }), open({ width: 390, height: 844 }, { hasTouch: true })]);
   await A.waitForSelector('#v-auth:not([hidden])'); await A.waitForTimeout(400); await shot(A, 'auth'); await shot(B, 'auth-m');
@@ -37,13 +37,14 @@ const { chromium } = require('playwright'), assert = require('assert'), dir = pr
   assert((await B.locator('.page').allTextContents()).join().includes('<script>1</script>')); await shot(B, 'inbox-m');
   await B.click('[data-reply]'); await B.waitForSelector('#v-write:not([hidden])'); await B.waitForTimeout(300); await shot(B, 'write-m');
   assert(await B.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  // Recall while on the way, then letter to self, settings, logout, login.
-  await A.reload(); await A.waitForSelector('#nav:not([hidden])'); await A.click('#nav a[href="#transit"]'); await A.click('[data-recall]'); await A.click('[data-recall]'); await A.waitForSelector('#transit .empty');
-  await A.click('#nav a[href="#write"]'); await A.click('[data-to=self]'); await A.fill('#sp', 'tokyo'); await A.click('#self-place .sug button'); await A.click('[data-c=plane]'); await A.fill('#body', 'لنفسي'); await A.click('#send'); await A.waitForSelector('#transit .letter');
+  // A letter on the way has no recall button. Then letter to self, settings, logout, login.
+  await A.reload(); await A.waitForSelector('#nav:not([hidden])'); await A.click('#nav a[href="#transit"]'); await A.waitForSelector('#transit .letter'); assert.equal(await A.locator('#transit .foot button').count(), 0); const onWay = await A.locator('#transit .letter').count();
+  await A.click('#nav a[href="#write"]'); await A.click('[data-to=self]'); await A.fill('#sp', 'tokyo'); await A.click('#self-place .sug button'); await A.click('[data-c=plane]'); await A.fill('#body', 'لنفسي'); await A.click('#send'); await A.waitForFunction(n => document.querySelectorAll('#transit .letter').length === n, onWay + 1);
   await A.click('#nav a[href="#album"]'); await A.waitForSelector('#album .rank'); await A.waitForTimeout(300); await shot(A, 'album');
   await A.click('#nav a[href="#me"]'); await shot(A, 'me'); await A.click('#logout'); await A.waitForSelector('#v-auth:not([hidden])');
   await A.click('[data-auth=login]'); await A.fill('#a-handle', 'laila_' + tag); await A.fill('#a-pass', 'wrong-pass'); await A.click('#a-go'); await A.waitForFunction(() => document.querySelector('#a-err').textContent);
-  await A.fill('#a-pass', 'correct-horse'); await A.click('#a-go'); await A.waitForSelector('#v-write:not([hidden])');
+  await A.click('#a-reset'); await A.fill('#a-code', codes['laila_' + tag].toLowerCase()); await A.fill('#a-pass', 'brand-new-pass'); await shot(A, 'reset'); await A.click('#a-go'); await A.waitForSelector('#code[open]'); assert.notEqual(await A.textContent('#code-v'), codes['laila_' + tag]); await A.click('#code-ok'); await A.waitForSelector('#v-write:not([hidden])'); await A.click('#nav a[href="#me"]'); await A.click('#logout'); await A.waitForSelector('#v-auth:not([hidden])');
+  await A.click('[data-auth=login]'); await A.fill('#a-handle', 'laila_' + tag); await A.fill('#a-pass', 'brand-new-pass'); await A.click('#a-go'); await A.waitForSelector('#v-write:not([hidden])');
   // Without location there is no account, and an invitation link fills in the friend.
   const C = await open({ width: 390, height: 844 }, { permissions: [] }); await C.goto(base + '/?add=laila_' + tag); await C.fill('#a-name', 'x'); await C.fill('#a-handle', 'c_' + tag); await C.fill('#a-pass', 'correct-horse'); await C.click('#a-gps'); await C.waitForFunction(() => document.querySelector('#a-err').textContent); await C.click('#a-go'); assert(await C.isVisible('#v-auth')); assert.equal(await C.evaluate(() => localStorage['mersal.add']), JSON.stringify('laila_' + tag));
   await A.emulateMedia({ colorScheme: 'dark' }); await A.waitForTimeout(400); await shot(A, 'dark');

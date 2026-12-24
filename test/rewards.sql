@@ -19,6 +19,18 @@ begin
   -- custom couriers and letters to yourself earn no distance
   update app.letters set arrives_at = now(); perform public.open_letter(b,(select id from app.letters where courier='custom'));
   assert (public.my_state(a)->'me'->>'km')::float < 2900;
+  -- no recall on the way
+  r := public.send_letter(a,bid,null,'x','pigeon','p',null,legs,96); perform public.remove_letter(a,(r->>'id')::uuid);
+  assert exists (select 1 from app.letters where id = (r->>'id')::uuid), 'a sent letter stays sent';
+  -- recovery code: works once, any spacing or case, and signs old devices out
+  assert public.new_code(a,'wrong')->>'error' = 'bad_pass_now';
+  s := public.new_code(a,'longpass1'); assert s->>'code' ~ '^[A-Z2-9]{4}-[A-Z2-9]{4}-[A-Z2-9]{4}$';
+  assert public.reset_pass('zz_a','AAAA-AAAA-AAAA','newpass12')->>'error' = 'bad_code';
+  assert public.reset_pass('zz_b',s->>'code','newpass12')->>'error' = 'bad_code', 'code belongs to one account';
+  r := public.reset_pass('zz_a',lower(replace(s->>'code','-',' ')),'newpass12'); assert r->>'token' is not null and r->>'code' <> s->>'code';
+  assert public.reset_pass('zz_a',s->>'code','newpass13')->>'error' = 'bad_code', 'used code is dead';
+  assert public.login('zz_a','longpass1')->>'error' = 'bad_login'; assert public.login('zz_a','newpass12')->>'token' is not null;
+  begin perform public.my_state(a); assert false, 'old session must die'; exception when raise_exception then null; end;
   assert (public.my_state(b, public.my_state(b)->>'sig')->>'same')::bool;
   raise notice 'rewards ok';
 end $$;

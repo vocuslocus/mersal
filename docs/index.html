@@ -29,11 +29,14 @@
       <p class="lead">رسالتك بتسافر المسافة الحقيقية، والمستلم ما بيقدر يقرأها قبل ما توصل.</p>
       <label class="new">اسمك <input id="a-name" maxlength="40" autocomplete="name"></label>
       <label>اسم المستخدم (إنكليزي) <input id="a-handle" dir="ltr" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
-      <label>كلمة السر <input id="a-pass" type="password" dir="ltr" maxlength="72" autocomplete="new-password"></label>
+      <label id="a-code-row" hidden>رمز الاسترجاع <input id="a-code" dir="ltr" maxlength="20" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+      <label><span id="a-pass-t">كلمة السر</span> <input id="a-pass" type="password" dir="ltr" maxlength="72" autocomplete="new-password"></label>
       <div class="new gps"><button type="button" id="a-gps">حدّد مكاني</button><span id="a-where" role="status">من الـ GPS بس، بدون اختيار يدوي</span></div>
-      <p class="hint new">احفظ كلمة السر: ما في إيميل، فما في طريقة لاسترجاعها. اسمك ومكانك التقريبي (ضمن 10 كم تقريباً) بيشوفهم أي حدا بيضيف اسم المستخدم تبعك، وبيتحدّث مكانك لما تبعت رسالة أو تفتح مرسال.</p>
+      <p class="hint new">بعد التسجيل بيطلعلك رمز استرجاع، احفظو لترجّع حسابك إذا نسيت كلمة السر. اسمك ومكانك التقريبي (ضمن 10 كم تقريباً) بيشوفهم أي حدا بيضيف اسم المستخدم تبعك، وبيتحدّث مكانك لما تبعت رسالة أو تفتح مرسال.</p>
       <p class="err" id="a-err" role="alert"></p>
       <button class="go" id="a-go">افتح صندوق بريدي</button>
+      <p id="a-forgot" hidden><button type="button" class="link" id="a-reset">نسيت كلمة السر؟</button></p>
+      <p class="hint" id="a-reset-hint" hidden>الرمز طلعلك وقت عملت الحساب، أو من «حسابي». إذا كنت لسا داخل على جهاز تاني وبتعرف كلمة السر، طلّع رمز جديد من هنيك.</p>
     </form>
     <a class="apk web" href="mersal.apk" download>نزّل تطبيق أندرويد (APK)</a>
   </section>
@@ -79,10 +82,12 @@
     <p>اسم المستخدم تبعك: <bdi id="m-handle"></bdi> <button id="copy" class="link">انسخو</button></p>
     <h2>جهات الاتصال</h2><div id="m-people"></div>
     <a class="apk web" href="mersal.apk" download>نزّل تطبيق أندرويد (APK)</a>
+    <details id="codebox"><summary>رمز استرجاع كلمة السر</summary><form id="codeform"><p id="code-state"></p><label>كلمة السر الحالية <input id="c-pass" type="password" dir="ltr" autocomplete="current-password"></label><p class="err" id="c-err" role="alert"></p><button class="go">طلّع رمز جديد</button></form></details>
     <p><button id="logout" class="link">تسجيل الخروج</button></p>
     <details><summary>حذف الحساب نهائياً</summary><form id="delform"><p>بينحذف حسابك وكل الرسائل يلي بعتها أو استلمتها، حتى يلي بالطريق. ما فيك ترجّعها.</p><label>كلمة السر للتأكيد <input id="d-pass" type="password" dir="ltr" autocomplete="current-password"></label><p class="err" id="d-err" role="alert"></p><button class="danger">احذف حسابي</button></form></details>
   </section>
 </main>
+<dialog id="code"><h2>رمز الاسترجاع</h2><p>احفظو بمكان آمن. إذا نسيت كلمة السر، هاد هو الطريق الوحيد لترجع لحسابك، وما رح يظهر مرة تانية.</p><output id="code-v" dir="ltr"></output><p><button type="button" class="link" id="code-copy">انسخو</button></p><button type="button" class="go" id="code-ok">حفظتو</button></dialog>
 <div id="toast" role="status" hidden></div>
 
 <nav id="nav" hidden>
