@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>مرسال</title>
+<meta name="description" content="رسائل بتاخد وقتها: حمام زاجل، قنينة بالبحر، سفينة أو أي وسيلة بتخترعها، وبتوصل حسب المسافة الحقيقية.">
+<meta name="theme-color" content="#14586b">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map">
+  <canvas id="land"></canvas><canvas id="routes"></canvas><div id="marks"></div>
+  <p id="caption" hidden></p>
+  <div id="zoom"><button id="zin" aria-label="تكبير">+</button><button id="zout" aria-label="تصغير">−</button><button id="zfit" aria-label="إظهار الطريق كامل"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button></div>
+</div>
+
+<main id="panel">
+  <header><h1>مرسال</h1><p id="who"></p></header>
+  <p id="net" role="status" hidden></p>
+
+  <section id="v-auth" hidden>
+    <div class="seg" role="group" aria-label="الحساب"><button data-auth="signup" aria-pressed="true">حساب جديد</button><button data-auth="login" aria-pressed="false">عندي حساب</button></div>
+    <form id="authform">
+      <p class="lead">رسالتك بتسافر المسافة الحقيقية، والمستلم ما بيقدر يقرأها قبل ما توصل.</p>
+      <label class="new">اسمك <input id="a-name" maxlength="40" autocomplete="name"></label>
+      <label>اسم المستخدم (إنكليزي) <input id="a-handle" dir="ltr" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label>كلمة السر <input id="a-pass" type="password" dir="ltr" maxlength="72" autocomplete="new-password"></label>
+      <div class="new" id="a-place"></div>
+      <p class="hint new">احفظ كلمة السر: ما في إيميل، فما في طريقة لاسترجاعها. اسمك ومدينتك بيشوفهم أي حدا بيضيف اسم المستخدم تبعك.</p>
+      <p class="err" id="a-err" role="alert"></p>
+      <button class="go" id="a-go">افتح صندوق بريدي</button>
+    </form>
+    <a class="apk web" href="mersal.apk" download>نزّل تطبيق أندرويد (APK)</a>
+  </section>
+
+  <section id="v-write" hidden>
+    <h2>لمين الرسالة؟</h2>
+    <div id="people" class="chips"></div>
+    <form id="addform" hidden><label>اسم المستخدم تبع صاحبك <span class="row"><input id="add-handle" dir="ltr" maxlength="20" autocapitalize="none" spellcheck="false" autocomplete="off"><button>ضيفو</button></span></label><p class="err" id="add-err" role="alert"></p></form>
+    <div id="self-place" hidden></div>
+    <h2>مين بيوصّلها؟</h2>
+    <div id="couriers" role="radiogroup" aria-label="وسيلة النقل"></div>
+    <div id="opts" hidden>
+      <label id="o-name-l">اسم الوسيلة <input id="o-name" maxlength="40"></label>
+      <div><span class="lab">الطريق</span><div class="seg" id="o-path" role="group" aria-label="الطريق"></div></div>
+      <div id="o-speed-l"><label for="o-speed">السرعة</label><div class="row"><input id="o-range" type="range" min="0" max="100" step="0.5" aria-label="السرعة"><input id="o-speed" type="number" min="0.1" max="1000000" step="any" inputmode="decimal" dir="ltr"><span>كم/س</span></div></div>
+    </div>
+    <h2><label for="body">الرسالة</label></h2>
+    <textarea id="body" maxlength="5000" rows="7" placeholder="يا طير الطاير…"></textarea>
+    <div id="summary" aria-live="polite"></div>
+    <p class="err" id="w-err" role="alert"></p>
+    <button class="go" id="send">ابعت الرسالة</button>
+  </section>
+
+  <section id="v-transit" hidden><h2>بالطريق</h2><div id="transit"></div></section>
+  <section id="v-inbox" hidden><h2>وصلت لعندك</h2><div id="inbox"></div><h2 id="sent-h">رسائلك يلي وصلت</h2><div id="sent"></div></section>
+
+  <section id="v-me" hidden>
+    <h2>عنواني</h2>
+    <form id="meform">
+      <label>اسمك <input id="m-name" maxlength="40"></label>
+      <div id="m-place"></div>
+      <p class="hint">الرسائل الجديدة بتطلع من هالعنوان وبتوصل عليه. يلي صارت بالطريق ما بتتغيّر.</p>
+      <p class="err" id="m-err" role="alert"></p>
+      <button class="go">احفظ العنوان</button>
+    </form>
+    <p>اسم المستخدم تبعك: <bdi id="m-handle"></bdi> <button id="copy" class="link">انسخو</button></p>
+    <h2>جهات الاتصال</h2><div id="m-people"></div>
+    <a class="apk web" href="mersal.apk" download>نزّل تطبيق أندرويد (APK)</a>
+    <p><button id="logout" class="link">تسجيل الخروج</button></p>
+    <details><summary>حذف الحساب نهائياً</summary><form id="delform"><p>بينحذف حسابك وكل الرسائل يلي بعتها أو استلمتها، حتى يلي بالطريق. ما فيك ترجّعها.</p><label>كلمة السر للتأكيد <input id="d-pass" type="password" dir="ltr" autocomplete="current-password"></label><p class="err" id="d-err" role="alert"></p><button class="danger">احذف حسابي</button></form></details>
+  </section>
+</main>
+
+<nav id="nav" hidden>
+  <a href="#write"><svg viewBox="0 0 24 24"><path d="M4 20l1-5L16 4l4 4L9 19z"/></svg>اكتب</a>
+  <a href="#transit"><svg viewBox="0 0 24 24"><path d="M3 18c4 0 3-9 8-9s3 5 9-3M16 5h5v5"/></svg>بالطريق<b id="n-transit"></b></a>
+  <a href="#inbox"><svg viewBox="0 0 24 24"><path d="M3 6h18v13H3zM3 7l9 7 9-7"/></svg>الصندوق<b id="n-inbox"></b></a>
+  <a href="#me"><svg viewBox="0 0 24 24"><path d="M12 21c-5-6-7-8-7-12a7 7 0 0114 0c0 4-2 6-7 12zM12 11.500a2.500 2.500 0 100-5 2.500 2.500 0 000 5z"/></svg>عنواني</a>
+</nav>
+<script src="vendor/d3.min.js"></script>
+<script src="vendor/topojson-client.min.js"></script>
+<script src="config.js"></script>
+<script src="route.js"></script>
+<script src="art.js"></script>
+<script src="map.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

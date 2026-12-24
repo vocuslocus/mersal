@@ -1,0 +1,19 @@
+// Courier drawings, shared by the stamps, the lists and the map.
+(() => {
+  const k = '#15282e', art = {
+    pigeon: ['#a9d6e0', `<path fill="#fff" d="M5 35l13-3c8-10 22-9 29-3 1-7 11-8 12 0l4 3-5 2c-2 11-15 16-28 12L9 49l7-8z"/><path fill="#8794a3" d="M24 35C19 20 27 8 41 4c3 12 1 23-8 32z"/><path fill="#6d7a8a" d="M33 36c8-9 10-20 8-32 6 9 5 24-1 31z"/><circle cx="54" cy="27" r="1.300" fill="${k}"/><path fill="#c8322b" d="M34 48h14v10H34z"/><path d="M34 48l7 6 7-6"/>`],
+    bottle: ['#8ccbd8', `<g transform="rotate(38 32 28)"><path fill="#cfeadb" d="M24 22c0-5 4-5 4-10h8c0 5 4 5 4 10v28c0 3-2 4-4 4h-8c-2 0-4-1-4-4z"/><path fill="#fff8df" d="M28 26h8v22h-8z"/><path stroke-width="1.300" d="M30 31h4M30 35h4M30 39h4"/><path fill="#b5793a" d="M28.500 6h7v6h-7z"/></g><path fill="#1b6a80" stroke="none" d="M0 46c6-6 10-6 16 0s10 6 16 0 10-6 16 0 10 6 16 0v18H0z"/><path stroke="#fff" stroke-width="1.600" d="M6 55c4-3 7-3 11 0M38 56c4-3 7-3 11 0"/>`],
+    ship: ['#f3b3ab', `<path fill="#fff" d="M36 18h16v18H36z"/><path fill="#c8322b" d="M42 8h7v10h-7z"/><path fill="#f2cd6b" d="M10 26h12v11H10z"/><path fill="#5fa8b8" d="M22 26h12v11H22z"/><path fill="${k}" d="M40 23h3v4h-3zM46 23h3v4h-3z"/><path fill="#2d3f63" d="M4 36h56l-7 17H12z"/><path fill="#1b6a80" stroke="none" d="M0 50c6-5 10-5 16 0s10 5 16 0 10-5 16 0 10 5 16 0v14H0z"/>`],
+    mail: ['#f2cd6b', `<path fill="#fff" d="M7 16h50v33H7z"/><path stroke="#c8322b" stroke-width="4" stroke-linecap="butt" d="M10 47h8M34 47h8"/><path stroke="#1b6a80" stroke-width="4" stroke-linecap="butt" d="M22 47h8M46 47h8"/><path d="M7 16h50v33H7zM7 17l25 19 25-19"/><path fill="#c8322b" d="M32 28a5 5 0 100 10 5 5 0 000-10z"/>`],
+    camel: ['#f6dfa0', `<path fill="#e0a23c" stroke="none" d="M0 54c14-7 26-3 36-1s20 0 28-3v14H0z"/><path fill="#c88a3f" d="M12 55V36c0-8 5-10 9-10 2-12 14-12 16 0 6 3 9 0 10-9 1-7 6-9 13-5l1 4-6 1c0 13-4 20-10 22v16h-4V41H20v14h-4V42l-1 13z"/><path fill="#c8322b" d="M20 27c2-14 16-14 18 0-5 4-13 4-18 0z"/><path fill="#fff" d="M20 31h12v9H20z"/><path stroke-width="1.500" d="M20 31l6 5 6-5"/>`],
+    train: ['#bfe0c4', `<path d="M2 55h60"/><path fill="#c8322b" d="M12 24h28v22H12z"/><path fill="#2d3f63" d="M38 12h18v34H38z"/><path fill="#fff" d="M43 18h9v10h-9z"/><path fill="#2d3f63" d="M17 12h8l-2 12h-4z"/><path fill="#f2cd6b" d="M4 46h52v4H8z"/><circle cx="18" cy="50" r="5" fill="#fff"/><circle cx="31" cy="50" r="5" fill="#fff"/><circle cx="48" cy="49" r="6" fill="#fff"/><path stroke="#fff" stroke-width="4" d="M24 7c5-4 9 1 13-3"/>`],
+    plane: ['#c9d3f0', `<path fill="#fff" d="M5 37c10-9 30-15 46-17 8-1 10 5 4 8C41 36 22 43 10 44z"/><path fill="#c8322b" d="M10 34L5 20l6-1 9 11z"/><path fill="#8794a3" d="M28 36l4 22 6-1 6-26zM30 25L18 12l6-2 18 11z"/><path stroke-width="3" d="M50 24h.1M44 26h.1M38 28h.1"/>`],
+    custom: ['#e3c2dc', `<path fill="#c8322b" d="M4 36c10-10 18 6 28-2s18-6 28-10l-6 18c-10 2-16 0-24 6s-16-4-24 4z"/><path stroke="#f2cd6b" stroke-width="2.500" d="M11 41c8-6 13 5 22-1s13-4 20-7"/><path d="M4 36l-3 3M5 44l-3 4M60 24l3-3M57 34l4-1"/><path fill="#fff" d="M22 14l20-4 3 15-20 5z"/><path d="M22 14l13 8 7-12"/><path stroke="#fff" d="M8 14h8M4 21h9M48 52h9"/>`],
+    truck: ['#f2cd6b', `<path fill="#fff" d="M4 18h34v28H4z"/><path fill="#c8322b" d="M38 26h12l9 11v9H38z"/><path fill="#cfe6ec" d="M43 30h6l5 7H43z"/><path d="M12 26h18v12H12zM12 26l9 7 9-7"/><circle cx="16" cy="47" r="6" fill="${k}"/><circle cx="47" cy="47" r="6" fill="${k}"/>`]
+  };
+  const svg = id => `<svg viewBox="0 0 64 64" aria-hidden="true" stroke="${k}">${(art[id] || art.mail)[1]}</svg>`;
+  const kind = { land: 'truck', sea: 'ship', air: 'plane' };
+  // Which drawing travels on this leg: the bottle rides a truck to the shore.
+  const on = (courier, k) => courier === 'mail' ? kind[k] || 'mail' : (courier === 'bottle' || courier === 'ship') && k === 'land' ? 'truck' : courier;
+  window.Art = { svg, on, color: id => (art[id] || art.mail)[0] };
+})();

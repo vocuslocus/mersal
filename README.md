@@ -1,1 +1,39 @@
-# mersal
+# مرسال
+
+برنامج مراسلة مو فوري: الرسالة بتاخد وقتها حسب المسافة الحقيقية بين المرسل والمستقبل وحسب وسيلة النقل. ويب وأندرويد، على نفس الخادم.
+
+- الموقع: https://vocuslocus.github.io/mersal/
+- تطبيق أندرويد: [`docs/mersal.apk`](docs/mersal.apk)
+
+## الملفات
+
+| المجلد | شو فيه |
+| --- | --- |
+| `docs/` | الموقع (HTML/JS بدون بناء)، وينشره GitHub Pages. التطبيق بيستعمل نفس الملفات |
+| `docs/route.js` | الوسائل وسرعاتها، وحساب الطريق بالبر والبحر والجو |
+| `db/schema.sql` | جداول ودوال Supabase. الخادم وحده بيقرر إيمتى توصل الرسالة |
+| `android/` | غلاف WebView مع الموقع الجغرافي وإشعارات الوصول |
+| `test/` | الاختبارات |
+
+## التجربة محلياً
+
+```sh
+node test/route.test.js
+# بدها Postgres محلي فيه pgcrypto بمخطط extensions، ودورين anon و authenticated، و db/schema.sql محمّل
+PGDATABASE=m node test/dev-server.js 8123
+PGDATABASE=m node test/e2e.js
+```
+
+## بناء التطبيق
+
+```sh
+cd android
+gradle assembleRelease -PmersalStore=/path/mersal.jks -PmersalPass=...
+cp app/build/outputs/apk/release/app-release.apk ../docs/mersal.apk
+```
+
+كل تحديث لازم ينبنى بنفس ملف المفتاح مع `versionCode` أكبر، وإلا أندرويد بيرفض يحدّث النسخة المركّبة. المفتاح مو موجود بالمستودع.
+
+## مصادر
+
+الخريطة والمدن من Natural Earth (ملكية عامة). d3 و topojson-client برخصة ISC. الخطوط Lalezar و Aref Ruqaa و IBM Plex Sans Arabic برخصة OFL.
