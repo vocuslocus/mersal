@@ -83,11 +83,22 @@
     <h2>جهات الاتصال</h2><div id="m-people"></div>
     <a class="apk web" href="mersal.apk" download>نزّل تطبيق أندرويد (APK)</a>
     <details id="codebox"><summary>رمز استرجاع كلمة السر</summary><form id="codeform"><p id="code-state"></p><label>كلمة السر الحالية <input id="c-pass" type="password" dir="ltr" autocomplete="current-password"></label><p class="err" id="c-err" role="alert"></p><button class="go">طلّع رمز جديد</button></form></details>
+    <p id="to-admin" hidden><a class="link" href="#admin">صفحة الأدمن</a></p>
     <p><button id="logout" class="link">تسجيل الخروج</button></p>
     <details><summary>حذف الحساب نهائياً</summary><form id="delform"><p>بينحذف حسابك وكل الرسائل يلي بعتها أو استلمتها، حتى يلي بالطريق. ما فيك ترجّعها.</p><label>كلمة السر للتأكيد <input id="d-pass" type="password" dir="ltr" autocomplete="current-password"></label><p class="err" id="d-err" role="alert"></p><button class="danger">احذف حسابي</button></form></details>
   </section>
+
+  <section id="v-admin" hidden>
+    <h2>الأدمن</h2>
+    <p class="err" id="ad-err" role="alert"></p>
+    <dl id="ad-stats"></dl>
+    <h2>الحسابات</h2>
+    <form id="ad-form"><label>اسم المستخدم أو الاسم <span class="row"><input id="ad-q" maxlength="40" autocapitalize="none" spellcheck="false" autocomplete="off"><button>دوّر</button></span></label></form>
+    <div id="ad-list"></div>
+    <p class="hint">إيقاف الحساب بيطلّع صاحبو من كل أجهزتو وبيمنعو يدخل، ورسائلو يلي بالطريق بتضل توصل. رمز الاسترجاع بيفتح الحساب، فتأكد إنو يلي طلبو هو صاحبو قبل ما تعطيه ياه.</p>
+  </section>
 </main>
-<dialog id="code"><h2>رمز الاسترجاع</h2><p>احفظو بمكان آمن. إذا نسيت كلمة السر، هاد هو الطريق الوحيد لترجع لحسابك، وما رح يظهر مرة تانية.</p><output id="code-v" dir="ltr"></output><p><button type="button" class="link" id="code-copy">انسخو</button></p><button type="button" class="go" id="code-ok">حفظتو</button></dialog>
+<dialog id="code"><h2>رمز الاسترجاع</h2><p id="code-t">احفظو بمكان آمن. إذا نسيت كلمة السر، هاد هو الطريق الوحيد لترجع لحسابك، وما رح يظهر مرة تانية.</p><output id="code-v" dir="ltr"></output><p><button type="button" class="link" id="code-copy">انسخو</button></p><button type="button" class="go" id="code-ok">حفظتو</button></dialog>
 <div id="toast" role="status" hidden></div>
 
 <nav id="nav" hidden>

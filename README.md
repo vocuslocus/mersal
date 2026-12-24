@@ -38,6 +38,10 @@ cp app/build/outputs/apk/release/app-release.apk ../docs/mersal.apk
 
 الخريطة من Mapbox و OpenStreetMap، والمدن والخريطة الاحتياطية (بدون نت) من Natural Earth (ملكية عامة). مكتبة Mapbox GL JS برخصة Mapbox وبتحتاج مفتاح Mapbox عام بملف `docs/config.js`. d3 و topojson-client برخصة ISC. الخطوط Lalezar و Aref Ruqaa و IBM Plex Sans Arabic برخصة OFL.
 
+## الأدمن
+
+`db/003_admin.sql` بيضيف صفحة `#admin`: أرقام عامة، إيقاف حساب، وإصدار رمز استرجاع، بدون محتوى الرسائل. أول أدمن بيتعيّن من SQL Editor: `update app.users set admin = true where handle = '...';`. الفحص: `test/admin.sql`.
+
 ## المكان والمكافآت
 
 الرسالة يلي انبعتت ما بتنلغى. استرجاع كلمة السر برمز بيطلع مرة وحدة عند التسجيل، والخادم بيحفظ بصمتو بس.

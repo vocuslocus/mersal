@@ -23,7 +23,7 @@
   const when = t => Math.abs(t - now()) > 200 * 864e5 ? dayY.format(t) : day.format(t);
   const ERR = {
     bad_handle: 'اسم المستخدم لازم يكون 3 إلى 20 حرف إنكليزي صغير أو رقم أو _', bad_pass: 'كلمة السر لازم تكون 8 أحرف على الأقل', taken: 'اسم المستخدم مأخوذ، جرّب غيرو',
-    bad_login: 'اسم المستخدم أو كلمة السر غلط', bad_code: 'اسم المستخدم أو رمز الاسترجاع غلط', bad_pass_now: 'كلمة السر غلط', locked: 'محاولات كتير. جرّب بعد 10 دقايق', no_user: 'ما في حدا بهالاسم. تأكد من التهجئة', self: 'هاد إنت! اختار «لنفسي» لتبعت لحالك',
+    bad_login: 'اسم المستخدم أو كلمة السر غلط', bad_code: 'اسم المستخدم أو رمز الاسترجاع غلط', banned: 'هالحساب موقوف', forbidden: 'هالصفحة للأدمن بس', is_admin: 'ما فيك تعمل هالشي لحساب أدمن', bad_pass_now: 'كلمة السر غلط', locked: 'محاولات كتير. جرّب بعد 10 دقايق', no_user: 'ما في حدا بهالاسم. تأكد من التهجئة', self: 'هاد إنت! اختار «لنفسي» لتبعت لحالك',
     blocked: 'ما فيك تبعت لهالشخص', limit: 'وصلت لحد 100 رسالة باليوم. جرّب بكرا', hours: 'السرعة هيك بتخلي الرحلة أطول من 10 سنين. زيد السرعة', legs: 'ما قدرنا نحسب الطريق. جرّب وسيلة تانية', empty: 'الرسالة فاضية', not_yet: 'الرسالة لسا ما وصلت', paper: 'هالورق لسا مقفول', gps: 'ما قدرنا نحدد مكانك. شغّل خدمة الموقع (GPS) وجرّب مرة تانية', gps_denied: 'مرسال بيشتغل بمكانك الحقيقي بس. اسمح بالموقع من إعدادات المتصفح أو التطبيق، وجرّب مرة تانية', net: 'ما في اتصال. تأكد من الإنترنت وجرّب مرة تانية'
   };
   const PATHS = { mix: 'مختلط', land: 'بر', sea: 'بحر', air: 'جو' }, KIND = { land: 'بر', sea: 'بحر', air: 'جو', wait: 'فرز' };
@@ -299,7 +299,8 @@
     $('a-pass').autocomplete = m === 'login' ? 'current-password' : 'new-password'; $('a-go').textContent = { login: 'ادخل', signup: 'افتح صندوق بريدي', reset: 'غيّر كلمة السر' }[m];
   }
   $('a-reset').onclick = () => { setMode('reset'); $(($('a-handle').value ? 'a-code' : 'a-handle')).focus(); };
-  function showCode(c) { $('code-v').textContent = c; $('code').showModal(); }
+  const codeText = $('code-t').textContent;
+  function showCode(c, t) { $('code-t').textContent = t || codeText; $('code-v').textContent = c; $('code').showModal(); }
   $('code').oncancel = e => e.preventDefault();
   $('code-ok').onclick = () => { $('code').close(); $('code-v').textContent = ''; };
   $('code-copy').onclick = async () => { try { await navigator.clipboard.writeText($('code-v').textContent); $('code-copy').textContent = 'انتسخ'; } catch { getSelection().selectAllChildren($('code-v')); $('code-copy').textContent = 'محدّد، انسخو'; } setTimeout(() => $('code-copy').textContent = 'انسخو', 2000); };
@@ -340,6 +341,24 @@
   $('copy').onclick = async () => { try { await navigator.clipboard.writeText(S.me.handle); $('copy').textContent = 'انتسخ'; } catch { getSelection().selectAllChildren($('m-handle')); $('copy').textContent = 'محدّد، انسخو'; } setTimeout(() => $('copy').textContent = 'انسخو', 2000); };
   $('m-people').onclick = async e => { const b = e.target.closest('[data-block]'); if (b && twice(b, 'أكيد؟ ما رح توصلك رسائلو')) try { await call('block_contact', { p_id: b.dataset.block }); await sync(); renderPeople(); } catch (x) { net(ERR[x.message] || ERR.net); } };
   const renderPeople = () => { $('m-people').innerHTML = S.people.map(p => `<div class="person"><span>${esc(p.name)} <small><bdi>${esc(p.handle)}</bdi>، ${esc(p.place)}</small>${p.n ? `<br><small>جسركم: ${count(+p.n, ['رسالة', 'رسالتين', 'رسائل', 'رسالة'])}، ${km(p.km)}</small>` : ''}</span><button class="link" data-block="${esc(p.id)}">احظرو</button></div>`).join('') || '<p class="empty">ما ضفت حدا لسا. عطي اسم المستخدم تبعك لصحابك، أو ضيفهم من صفحة «اكتب».</p>'; };
+
+  // ---------- admin ----------
+  async function renderAdmin() {
+    say($('ad-err'));
+    try {
+      const r = await call('admin_state', { p_q: $('ad-q').value.trim() });
+      $('ad-stats').innerHTML = [['حسابات', r.users], ['جداد هالأسبوع', r.fresh], ['بعتو هالأسبوع', r.active], ['موقوفين', r.banned], ['رسائل', r.letters], ['بالطريق', r.moving], ['آخر 24 ساعة', r.today]].map(([t, n]) => `<div><dt>${t}</dt><dd>${(+n).toLocaleString('en')}</dd></div>`).join('');
+      $('ad-list').innerHTML = r.list.map(u => `<div class="person"><span>${esc(u.name)} <small><bdi>${esc(u.handle)}</bdi>${u.country ? `، ${esc(album.country(u.country))}` : ''}</small><br><small>${u.banned ? '<b class="off">موقوف</b>، ' : ''}${count(+u.sent, ['رسالة', 'رسالتين', 'رسائل', 'رسالة'])}، من ${new Date(u.created_at).toLocaleDateString('en-GB')}</small></span>${u.admin ? '<small>أدمن</small>' : `<span class="acts"><button class="link" data-code="${esc(u.id)}" data-h="${esc(u.handle)}">رمز استرجاع</button><button class="link" data-ban="${esc(u.id)}" data-on="${u.banned ? '' : 1}">${u.banned ? 'فعّلو' : 'وقّفو'}</button></span>`}</div>`).join('') || '<p class="empty">ما في حساب بهالاسم.</p>';
+    } catch (x) { $('ad-stats').innerHTML = $('ad-list').innerHTML = ''; say($('ad-err'), x); }
+  }
+  $('ad-form').onsubmit = e => { e.preventDefault(); renderAdmin(); };
+  $('ad-list').onclick = async e => {
+    const c = e.target.closest('[data-code]'), b = e.target.closest('[data-ban]');
+    try {
+      if (c && twice(c, 'أكيد؟ القديم بيبطل')) { const r = await call('admin_code', { p_id: c.dataset.code }); showCode(r.code, `رمز لحساب ${c.dataset.h}. ابعتو لصاحب الحساب بس، وما رح يظهر مرة تانية.`); }
+      if (b && twice(b, 'أكيد؟')) { await call('admin_ban', { p_id: b.dataset.ban, p_on: !!b.dataset.on }); await renderAdmin(); }
+    } catch (x) { say($('ad-err'), x); }
+  };
 
   // ---------- album ----------
   const known = () => new Set(mem.get('known') || []), fresh = () => { const k = known(); return (S?.stamps || []).filter(s => !k.has(s.key)); };
@@ -392,9 +411,9 @@
   // ---------- views ----------
   function go() {
     picking?.stop(); caption(''); tickers = []; anim = null;
-    const h = location.hash.slice(1); view = !token || !S ? 'auth' : ['write', 'transit', 'inbox', 'album', 'me'].includes(h) ? h : 'write';
-    for (const v of ['auth', 'write', 'transit', 'inbox', 'album', 'me']) $('v-' + v).hidden = v !== view;
-    $('nav').hidden = view === 'auth'; document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); $('panel').scrollTop = 0;
+    const h = location.hash.slice(1); view = !token || !S ? 'auth' : ['write', 'transit', 'inbox', 'album', 'me', 'admin'].includes(h) ? h : 'write';
+    for (const v of ['auth', 'write', 'transit', 'inbox', 'album', 'me', 'admin']) $('v-' + v).hidden = v !== view;
+    $('nav').hidden = view === 'auth'; document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + (view === 'admin' ? 'me' : view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); $('panel').scrollTop = 0;
     if (view === 'auth') {
       const c = n => { const x = geo.cities.find(c => c[1] === n); return { place: x[0], lon: x[4], lat: x[3] }; }, a = c('Beirut'), b = c('Lisbon');
       preview(router.plan('bottle', LL(a), LL(b)), 'bottle', a, b); caption('مثال: قنينة من بيروت إلى لشبونة');
@@ -403,13 +422,14 @@
     if (view === 'transit') renderTransit();
     if (view === 'inbox') renderInbox();
     if (view === 'album') renderAlbum();
-    if (view === 'me') { $('m-name').value = S.me.name; renderMe(); $('m-handle').textContent = S.me.handle; renderPeople(); }
+    if (view === 'admin') renderAdmin();
+    if (view === 'me') { $('to-admin').hidden = true; call('admin_state').then(() => { $('to-admin').hidden = false; }, () => {}); $('m-name').value = S.me.name; renderMe(); $('m-handle').textContent = S.me.handle; renderPeople(); }
   }
   addEventListener('hashchange', go);
   // On phones the map steps aside while the keyboard is up.
   // Bring the map back a moment after typing ends, or the layout moves under the finger and the tap is lost.
   const typing = e => {
-    clearTimeout(typing.t); const on = e.type === 'focusin' && e.target.matches('textarea,#add-handle,#a-name,#a-handle,#a-pass,#a-code,#c-pass,#d-pass');
+    clearTimeout(typing.t); const on = e.type === 'focusin' && e.target.matches('textarea,#add-handle,#a-name,#a-handle,#a-pass,#a-code,#c-pass,#d-pass,#ad-q');
     if (on) document.body.classList.add('typing'); else typing.t = setTimeout(() => document.body.classList.remove('typing'), 300);
   };
   document.addEventListener('focusin', typing); document.addEventListener('focusout', typing);

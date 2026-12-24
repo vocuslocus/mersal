@@ -47,6 +47,18 @@ const { chromium } = require('playwright'), assert = require('assert'), dir = pr
   await A.click('[data-auth=login]'); await A.fill('#a-handle', 'laila_' + tag); await A.fill('#a-pass', 'brand-new-pass'); await A.click('#a-go'); await A.waitForSelector('#v-write:not([hidden])');
   // Without location there is no account, and an invitation link fills in the friend.
   const C = await open({ width: 390, height: 844 }, { permissions: [] }); await C.goto(base + '/?add=laila_' + tag); await C.fill('#a-name', 'x'); await C.fill('#a-handle', 'c_' + tag); await C.fill('#a-pass', 'correct-horse'); await C.click('#a-gps'); await C.waitForFunction(() => document.querySelector('#a-err').textContent); await C.click('#a-go'); assert(await C.isVisible('#v-auth')); assert.equal(await C.evaluate(() => localStorage['mersal.add']), JSON.stringify('laila_' + tag));
+  // Admin: hidden from everyone else, then suspend and restore the friend.
+  await A.click('#nav a[href="#me"]'); await A.waitForTimeout(500); assert(await A.isHidden('#to-admin'));
+  await A.evaluate(() => { location.hash = 'admin'; }); await A.waitForFunction(() => document.querySelector('#ad-err').textContent); assert.equal(await A.locator('#ad-list .person').count(), 0);
+  require('child_process').execFileSync('psql', ['-qc', `update app.users set admin = true where handle = 'laila_${tag}'`]);
+  await A.click('#nav a[href="#me"]'); await A.click('#to-admin a'); await A.fill('#ad-q', 'sami_' + tag); await A.click('#ad-form button'); await A.waitForFunction(() => document.querySelectorAll('#ad-list .person').length === 1);
+  await A.click('[data-ban]'); await A.click('[data-ban]'); await A.waitForSelector('#ad-list .off'); await A.waitForTimeout(300); await shot(A, 'admin');
+  assert.deepEqual(errs, []); await B.reload(); await B.waitForSelector('#v-auth:not([hidden])'); assert.match(errs.splice(0).join(), /^[^,]*400[^,]*$/); // the one refused session
+  await B.click('[data-auth=login]'); await B.fill('#a-handle', 'sami_' + tag); await B.fill('#a-pass', 'correct-horse'); await B.click('#a-go'); await B.waitForFunction(() => document.querySelector('#a-err').textContent.includes('موقوف'));
+  await A.click('[data-ban]'); await A.click('[data-ban]'); await A.waitForFunction(() => !document.querySelector('#ad-list .off'));
+  await A.click('[data-code]'); await A.click('[data-code]'); await A.waitForSelector('#code[open]'); const given = await A.textContent('#code-v'); await A.click('#code-ok');
+  await B.click('#a-reset'); await B.fill('#a-code', given); await B.fill('#a-pass', 'sami-new-pass'); await B.click('#a-go'); await B.waitForSelector('#code[open]'); await B.click('#code-ok'); await B.waitForSelector('#v-write:not([hidden])');
+  await A.click('#nav a[href="#write"]');
   await A.emulateMedia({ colorScheme: 'dark' }); await A.waitForTimeout(400); await shot(A, 'dark');
   assert.deepEqual(errs, []); console.log('e2e ok'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });
