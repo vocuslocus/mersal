@@ -42,7 +42,8 @@ window.MapboxMap = async function (box, token) {
   const ok = await new Promise(done => {
     const t = setTimeout(() => done(false), 12000), end = v => { clearTimeout(t); done(v); };
     map.once('load', () => end(true));
-    map.on('error', e => { if (!map.loaded() && [401, 403, 404, 429].includes(e.error?.status) || !navigator.onLine) end(false); });
+    // Before the first load, a refused token or an unreachable tile source means no map at all.
+    map.on('error', e => { if ([401, 403, 429].includes(e.error?.status) || e.sourceId === 'streets' || /token/i.test(e.error?.message) || !navigator.onLine) end(false); });
   });
   if (!ok) { map.remove(); gl.remove(); return null; }
   box.classList.add('mapbox');
