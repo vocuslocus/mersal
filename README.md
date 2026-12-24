@@ -19,7 +19,7 @@
 
 ```sh
 node test/route.test.js
-# بدها Postgres محلي فيه pgcrypto بمخطط extensions، ودورين anon و authenticated، و db/001_schema.sql محمّل
+# بدها Postgres محلي فيه pgcrypto بمخطط extensions، ودورين anon و authenticated، وملفات db/ محمّلة بالترتيب بعد test/local.sql
 PGDATABASE=m node test/dev-server.js 8123
 PGDATABASE=m node test/e2e.js
 ```
@@ -37,16 +37,6 @@ cp app/build/outputs/apk/release/app-release.apk ../docs/mersal.apk
 ## مصادر
 
 الخريطة من Mapbox و OpenStreetMap، والمدن والخريطة الاحتياطية (بدون نت) من Natural Earth (ملكية عامة). مكتبة Mapbox GL JS برخصة Mapbox وبتحتاج مفتاح Mapbox عام بملف `docs/config.js`. d3 و topojson-client برخصة ISC. الخطوط Lalezar و Aref Ruqaa و IBM Plex Sans Arabic برخصة OFL.
-
-## الدخول بـ Google
-
-`db/004_google.sql`. الزر بيظهر لحالو لما يتفعّل مزوّد Google بـ Supabase:
-
-1. Google Cloud: عميل OAuth نوع Web application، و Authorized redirect URI: `https://gusbybjwdgemxwguyfqs.supabase.co/auth/v1/callback`
-2. Supabase، Authentication، Sign In / Providers، Google: حط الـ Client ID والـ Client Secret (السر هون بس، مو بالكود).
-3. Supabase، Authentication، URL Configuration: Site URL هو `https://vocuslocus.github.io/mersal/`، و Redirect URLs فيها هالعنوان و `app.mersal://auth`
-
-الفحص: `test/google.sql`. قاعدة التجربة بدها `test/local.sql` قبل ملفات `db/`.
 
 ## الأدمن
 

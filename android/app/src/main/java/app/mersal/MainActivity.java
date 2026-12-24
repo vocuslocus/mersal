@@ -86,23 +86,13 @@ public class MainActivity extends Activity {
                 || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** The browser hands back app.mersal://auth?code=… after Google. Only those two values go on to the page. */
-    private static boolean fromGoogle(Intent i) {
-        return i != null && i.getData() != null && "app.mersal".equals(i.getData().getScheme()) && i.getData().isHierarchical();
-    }
-
     private static String page(Intent i) {
-        if (fromGoogle(i)) {
-            String code = i.getData().getQueryParameter("code"), err = i.getData().getQueryParameter("error");
-            return HOME + "index.html?" + (code != null ? "code=" + Uri.encode(code) : "error=" + Uri.encode(err == null ? "" : err));
-        }
         return HOME + "index.html" + (i != null && i.getBooleanExtra("inbox", false) ? "#inbox" : "");
     }
 
     @Override
     protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
-        if (fromGoogle(i)) web.loadUrl(page(i));
         if (i.getBooleanExtra("inbox", false)) web.evaluateJavascript("location.hash='inbox';window.mersalRefresh&&mersalRefresh()", null);
     }
 
@@ -138,18 +128,6 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
-        /** Google refuses to run inside a WebView, so sign-in happens in the browser. */
-        @JavascriptInterface
-        public void browse(String url) {
-            Uri u = Uri.parse(url);
-            if (!"https".equals(u.getScheme()) || !"/auth/v1/authorize".equals(u.getPath())) return;
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, u));
-            } catch (android.content.ActivityNotFoundException e) {
-                // no browser installed: nothing to open
-            }
-        }
-
         @JavascriptInterface
         public void share(String text) {
             startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null));
