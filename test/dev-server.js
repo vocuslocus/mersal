@@ -12,7 +12,7 @@ http.createServer((q, s) => {
       p.stdin.end(`set role anon; select public.${m[1]}(${args});`);
     }); return;
   }
-  if (u.pathname === '/config.js') { s.setHeader('Content-Type', T.js); return s.end("window.MERSAL={url:'',key:'dev'}"); }
+  if (u.pathname === '/config.js') { s.setHeader('Content-Type', T.js); return s.end("window.MERSAL={url:'',key:'dev',mapbox:" + JSON.stringify(process.env.MAPBOX || '') + '}'); }
   const f = path.join(root, u.pathname === '/' ? 'index.html' : path.normalize(u.pathname));
   fs.readFile(f, (e, d) => { if (e) { s.statusCode = 404; return s.end(); } s.setHeader('Content-Type', T[f.split('.').pop()] || 'application/octet-stream'); s.end(d); });
 }).listen(+process.argv[2] || 8123);

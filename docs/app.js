@@ -48,7 +48,9 @@
   let geo, topo;
   try { [geo, topo] = await Promise.all(['geo.json', 'land.json'].map(async f => (await fetch(f)).json())); }
   catch { net('ما قدرنا نحمّل الخريطة. سكّر الصفحة وافتحها من جديد.'); return; }
-  const router = new Router(geo), map = AtlasMap($('map'), topo);
+  const router = new Router(geo);
+  if (MERSAL.mapbox) net('عم نفتح الخريطة…');
+  const map = await MapboxMap($('map'), MERSAL.mapbox).catch(() => null) || AtlasMap($('map'), topo); net('');
   const cityLL = c => [c[4], c[3]];
   const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^ال/, '').trim();
   const index = geo.cities.map(c => [fold(c[0]), fold(c[1]), c]);

@@ -105,3 +105,7 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--mute);min-height:44px
  #zoom{grid-auto-flow:column}h1{font-size:34px}body.typing #map{display:none}body.typing{grid-template-rows:0 minmax(0,1fr) auto}
 }
 @media(prefers-reduced-motion:no-preference){.bar i{transition:width 1s linear}}
+#gl{position:absolute!important;inset:0}
+#map.mapbox>canvas{display:none}
+#map.pick .mapboxgl-canvas-container{cursor:crosshair}
+#zoom{z-index:2}
