@@ -10,8 +10,8 @@ android {
         applicationId 'app.mersal'
         minSdk 24
         targetSdk 35
-        versionCode 5
-        versionName '1.4'
+        versionCode 6
+        versionName '1.4.1'
     }
     // The app ships the same files as the website.
     sourceSets.main.assets.srcDirs = ['../../docs']

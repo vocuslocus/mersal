@@ -30,7 +30,8 @@
     <form id="authform">
       <p class="lead">رسالتك بتسافر المسافة الحقيقية، والمستلم ما بيقدر يقرأها قبل ما توصل.</p>
       <label class="new">اسمك <input id="a-name" maxlength="40" autocomplete="name"></label>
-      <label>اسم المستخدم (إنكليزي) <input id="a-handle" dir="ltr" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <label>اسم المستخدم (إنكليزي) <input id="a-handle" aria-describedby="a-handle-hint" dir="ltr" maxlength="20" autocomplete="username" autocapitalize="none" spellcheck="false"></label>
+      <p class="hint new" id="a-handle-hint"><b>انتبه:</b> اسم المستخدم ما بيتغيّر بعد ما تعمل الحساب، فاختارو منيح.</p>
       <label id="a-code-row" hidden>رمز الاسترجاع <input id="a-code" dir="ltr" maxlength="20" placeholder="XXXX-XXXX-XXXX" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
       <label id="a-pass-row"><span id="a-pass-t">كلمة السر</span> <input id="a-pass" type="password" dir="ltr" maxlength="72" autocomplete="new-password"></label>
       <div class="new gps"><button type="button" id="a-gps">حدّد مكاني</button><span id="a-where" role="status">من الـ GPS بس، بدون اختيار يدوي</span></div>
