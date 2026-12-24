@@ -23,7 +23,7 @@
   const when = t => Math.abs(t - now()) > 200 * 864e5 ? dayY.format(t) : day.format(t);
   const ERR = {
     bad_handle: 'اسم المستخدم لازم يكون 3 إلى 20 حرف إنكليزي صغير أو رقم أو _', bad_pass: 'كلمة السر لازم تكون 8 أحرف على الأقل', taken: 'اسم المستخدم مأخوذ، جرّب غيرو',
-    bad_login: 'اسم المستخدم أو كلمة السر غلط', bad_code: 'اسم المستخدم أو رمز الاسترجاع غلط', banned: 'هالحساب موقوف', forbidden: 'هالصفحة للأدمن بس', is_admin: 'ما فيك تعمل هالشي لحساب أدمن', bad_pass_now: 'كلمة السر غلط', locked: 'محاولات كتير. جرّب بعد 10 دقايق', no_user: 'ما في حدا بهالاسم. تأكد من التهجئة', self: 'هاد إنت! اختار «لنفسي» لتبعت لحالك',
+    bad_login: 'اسم المستخدم أو كلمة السر غلط', bad_code: 'اسم المستخدم أو رمز الاسترجاع غلط', google: 'ما كمل الدخول بـ Google. جرّب مرة تانية', google_taken: 'حساب Google هاد مربوط بحساب مرسال تاني', google_other: 'حسابك مربوط بحساب Google تاني', banned: 'هالحساب موقوف', forbidden: 'هالصفحة للأدمن بس', is_admin: 'ما فيك تعمل هالشي لحساب أدمن', bad_pass_now: 'كلمة السر غلط', locked: 'محاولات كتير. جرّب بعد 10 دقايق', no_user: 'ما في حدا بهالاسم. تأكد من التهجئة', self: 'هاد إنت! اختار «لنفسي» لتبعت لحالك',
     blocked: 'ما فيك تبعت لهالشخص', limit: 'وصلت لحد 100 رسالة باليوم. جرّب بكرا', hours: 'السرعة هيك بتخلي الرحلة أطول من 10 سنين. زيد السرعة', legs: 'ما قدرنا نحسب الطريق. جرّب وسيلة تانية', empty: 'الرسالة فاضية', not_yet: 'الرسالة لسا ما وصلت', paper: 'هالورق لسا مقفول', gps: 'ما قدرنا نحدد مكانك. شغّل خدمة الموقع (GPS) وجرّب مرة تانية', gps_denied: 'مرسال بيشتغل بمكانك الحقيقي بس. اسمح بالموقع من إعدادات المتصفح أو التطبيق، وجرّب مرة تانية', net: 'ما في اتصال. تأكد من الإنترنت وجرّب مرة تانية'
   };
   const PATHS = { mix: 'مختلط', land: 'بر', sea: 'بحر', air: 'جو' }, KIND = { land: 'بر', sea: 'بحر', air: 'جو', wait: 'فرز' };
@@ -31,13 +31,13 @@
   // ---------- server ----------
   let token = mem.get('token'), S = null, skew = 0, view = '', current = null;
   const now = () => Date.now() + skew;
-  async function rpc(name, args = {}) {
+  async function rpc(name, args = {}, jwt) {
     let r, j;
     try {
-      r = await fetch(`${MERSAL.url}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: MERSAL.key, 'Content-Type': 'application/json' }, body: JSON.stringify(args), signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
+      r = await fetch(`${MERSAL.url}/rest/v1/rpc/${name}`, { method: 'POST', headers: { apikey: MERSAL.key, 'Content-Type': 'application/json', ...(jwt && { Authorization: 'Bearer ' + jwt }) }, body: JSON.stringify(args), signal: AbortSignal.timeout ? AbortSignal.timeout(20000) : undefined });
       const t = await r.text(); j = t ? JSON.parse(t) : null;
     } catch { throw new Error('net'); }
-    if (!r.ok) { if (j?.message === 'auth') { drop(); throw new Error('auth'); } throw new Error('net'); }
+    if (!r.ok) { if (j?.message === 'auth') { drop(); throw new Error('auth'); } throw new Error(jwt && r.status === 401 ? 'google' : 'net'); }
     if (j?.error) throw new Error(j.error);
     return j;
   }
@@ -280,6 +280,43 @@
 
   // ---------- account ----------
   let mode = 'signup';
+  // ---------- Google: Supabase checks it, then db/004_google.sql turns it into a normal session ----------
+  let googleOn = false, googleJwt = null;
+  const b64 = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, '');
+  async function google(link, err) {
+    try {
+      const v = b64(crypto.getRandomValues(new Uint8Array(32))), c = b64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v)));
+      const back = native ? 'app.mersal://auth' : new URL('./', location.href.split(/[?#]/)[0]).href;
+      mem.set('oauth', { v, link }); // PKCE: the code that comes back is useless without v
+      const u = `${MERSAL.url}/auth/v1/authorize?` + new URLSearchParams({ provider: 'google', redirect_to: back, code_challenge: c, code_challenge_method: 's256', prompt: 'select_account' });
+      if (native) native.browse(u); else location.assign(u);
+    } catch { say(err, new Error('google')); }
+  }
+  async function googleBack(q) {
+    const o = mem.get('oauth'); mem.set('oauth', null);
+    if (!o || (token && !o.link)) return;
+    const err = o.link ? $('g-err') : $('a-err');
+    try {
+      if (!q.get('code')) { if (/access_denied/.test(q.get('error'))) return; throw new Error('google'); }
+      let r; try { r = await fetch(`${MERSAL.url}/auth/v1/token?grant_type=pkce`, { method: 'POST', headers: { apikey: MERSAL.key, 'Content-Type': 'application/json' }, body: JSON.stringify({ auth_code: q.get('code'), code_verifier: o.v }) }); } catch { throw new Error('net'); }
+      const jwt = r.ok && (await r.json()).access_token; if (!jwt) throw new Error('google');
+      if (o.link) { if (token) await rpc('google_login', { p_token: token }, jwt); return; }
+      const l = await rpc('google_login', {}, jwt);
+      if (l.token) return await enter(l.token);
+      setMode('google'); googleJwt = jwt; if (!$('a-name').value) $('a-name').value = l.name || '';
+    } catch (x) { say(err, x); }
+  }
+  async function enter(t) { token = t; mem.set('token', t); await sync(); history.replaceState(null, '', '#write'); go(); native?.session(token, MERSAL.url, MERSAL.key); }
+  document.querySelector('#a-google .google').onclick = () => google(false, $('a-err'));
+  document.querySelector('#m-google .google').onclick = () => google(true, $('g-err'));
+  $('a-google-stop').onclick = () => setMode('signup');
+  // The buttons show only once Google is switched on in Supabase.
+  fetch(`${MERSAL.url}/auth/v1/settings`, { headers: { apikey: MERSAL.key } }).then(r => r.json()).then(s => { googleOn = !!s.external?.google; $('a-google').hidden = !googleOn || mode === 'google' || mode === 'reset'; if (view === 'me') ways(); }, () => {});
+  async function ways() {
+    let w; try { w = await call('login_ways'); } catch { return; }
+    $('to-admin').hidden = !w.admin; $('codebox').hidden = !w.pass; $('d-pass-t').textContent = w.pass ? 'كلمة السر للتأكيد' : 'اكتب اسم المستخدم تبعك للتأكيد'; $('d-pass').type = w.pass ? 'password' : 'text';
+    $('m-google').hidden = !w.google && !googleOn; $('m-google-on').hidden = !w.google; document.querySelector('#m-google .google').hidden = w.google;
+  }
   let here = null;
   $('a-gps').onclick = async () => {
     say($('a-err')); $('a-gps').disabled = true; $('a-where').textContent = 'عم ندوّر على مكانك…';
@@ -291,12 +328,13 @@
     const b = e.target.closest('button'); if (b) setMode(b.dataset.auth);
   };
   function setMode(m) {
-    mode = m; say($('a-err')); const tab = m === 'signup' ? 'signup' : 'login', reset = m === 'reset';
+    mode = m; say($('a-err')); const tab = m === 'signup' || m === 'google' ? 'signup' : 'login', reset = m === 'reset', g = m === 'google';
+    if (!g) googleJwt = null; $('a-google').hidden = !googleOn || g || reset; $('a-google-new').hidden = !g; $('a-pass-row').hidden = $('a-code-hint').hidden = g;
     document.querySelectorAll('[data-auth]').forEach(x => x.setAttribute('aria-pressed', x.dataset.auth === tab));
-    document.querySelectorAll('#authform .new').forEach(x => x.hidden = m !== 'signup');
+    document.querySelectorAll('#authform .new').forEach(x => x.hidden = tab !== 'signup');
     $('a-code-row').hidden = $('a-reset-hint').hidden = !reset; $('a-forgot').hidden = m !== 'login'; $('a-pass').value = '';
     $('a-pass-t').textContent = reset ? 'كلمة السر الجديدة' : 'كلمة السر';
-    $('a-pass').autocomplete = m === 'login' ? 'current-password' : 'new-password'; $('a-go').textContent = { login: 'ادخل', signup: 'افتح صندوق بريدي', reset: 'غيّر كلمة السر' }[m];
+    $('a-pass').autocomplete = m === 'login' ? 'current-password' : 'new-password'; $('a-go').textContent = { login: 'ادخل', signup: 'افتح صندوق بريدي', google: 'افتح صندوق بريدي', reset: 'غيّر كلمة السر' }[m];
   }
   $('a-reset').onclick = () => { setMode('reset'); $(($('a-handle').value ? 'a-code' : 'a-handle')).focus(); };
   const codeText = $('code-t').textContent;
@@ -307,16 +345,15 @@
   $('codeform').onsubmit = async e => { e.preventDefault(); say($('c-err')); try { const r = await call('new_code', { p_pass: $('c-pass').value }); $('c-pass').value = ''; showCode(r.code); await sync(); renderMe(); } catch (x) { say($('c-err'), x); } };
   $('authform').onsubmit = async e => {
     e.preventDefault(); say($('a-err')); const hd = $('a-handle').value.trim().toLowerCase(), pw = $('a-pass').value, er = t => { $('a-err').textContent = t; };
-    if (mode === 'signup') {
+    if (mode === 'signup' || mode === 'google') {
       if (!$('a-name').value.trim()) return er('اكتب اسمك'); if (!/^[a-z0-9_]{3,20}$/.test(hd)) return er(ERR.bad_handle);
-      if (pw.length < 8) return er(ERR.bad_pass); if (new TextEncoder().encode(pw).length > 72) return er('كلمة السر طويلة كتير'); if (!here) return er('اضغط «حدّد مكاني» أول شي');
+      if (mode === 'signup') { if (pw.length < 8) return er(ERR.bad_pass); if (new TextEncoder().encode(pw).length > 72) return er('كلمة السر طويلة كتير'); } if (!here) return er('اضغط «حدّد مكاني» أول شي');
     }
     if (mode === 'reset') { if (!$('a-code').value.trim()) return er('اكتب رمز الاسترجاع'); if (pw.length < 8) return er(ERR.bad_pass); if (new TextEncoder().encode(pw).length > 72) return er('كلمة السر طويلة كتير'); }
     $('a-go').disabled = true;
     try {
-      const v = here, r = mode === 'reset' ? await rpc('reset_pass', { p_handle: hd, p_code: $('a-code').value, p_pass: pw }) : mode === 'login' ? await rpc('login', { p_handle: hd, p_pass: pw }) : await rpc('signup', { p_handle: hd, p_name: $('a-name').value.trim(), p_pass: pw, p_place: v.place, p_lat: v.lat, p_lon: v.lon, p_country: v.country });
-      token = r.token; mem.set('token', token); $('a-pass').value = $('a-code').value = ''; if (r.code) showCode(r.code); if (mode === 'reset') setMode('login'); await sync(); history.replaceState(null, '', '#write'); go();
-      native?.session(token, MERSAL.url, MERSAL.key);
+      const v = here, r = mode === 'google' ? await rpc('google_signup', { p_handle: hd, p_name: $('a-name').value.trim(), p_place: v.place, p_lat: v.lat, p_lon: v.lon, p_country: v.country }, googleJwt) : mode === 'reset' ? await rpc('reset_pass', { p_handle: hd, p_code: $('a-code').value, p_pass: pw }) : mode === 'login' ? await rpc('login', { p_handle: hd, p_pass: pw }) : await rpc('signup', { p_handle: hd, p_name: $('a-name').value.trim(), p_pass: pw, p_place: v.place, p_lat: v.lat, p_lon: v.lon, p_country: v.country });
+      $('a-pass').value = $('a-code').value = ''; if (r.code) showCode(r.code); if (mode === 'reset' || mode === 'google') setMode('login'); await enter(r.token);
     } catch (x) { say($('a-err'), x); }
     $('a-go').disabled = false;
   };
@@ -423,7 +460,7 @@
     if (view === 'inbox') renderInbox();
     if (view === 'album') renderAlbum();
     if (view === 'admin') renderAdmin();
-    if (view === 'me') { $('to-admin').hidden = true; call('admin_state').then(() => { $('to-admin').hidden = false; }, () => {}); $('m-name').value = S.me.name; renderMe(); $('m-handle').textContent = S.me.handle; renderPeople(); }
+    if (view === 'me') { $('to-admin').hidden = true; ways(); $('m-name').value = S.me.name; renderMe(); $('m-handle').textContent = S.me.handle; renderPeople(); }
   }
   addEventListener('hashchange', go);
   // On phones the map steps aside while the keyboard is up.
@@ -435,13 +472,15 @@
   document.addEventListener('focusin', typing); document.addEventListener('focusout', typing);
   window.mersalRefresh = pull;
 
-  const invited = new URLSearchParams(location.search).get('add')?.toLowerCase();
-  if (invited) { if (/^[a-z0-9_]{3,20}$/.test(invited)) mem.set('add', invited); history.replaceState(null, '', location.pathname + location.hash); }
+  const query = new URLSearchParams(location.search), invited = query.get('add')?.toLowerCase(), back = query.has('code') || query.has('error');
+  if (invited || back) { if (/^[a-z0-9_]{3,20}$/.test(invited || '')) mem.set('add', invited); history.replaceState(null, '', location.pathname + location.hash); }
   if (token) {
     native?.session(token, MERSAL.url, MERSAL.key); net('عم نفتح الصندوق…');
     for (let i = 0; token && !S; i++) { try { await sync(); } catch (x) { if (x.message === 'net') { net('ما في اتصال بالخادم. عم نجرّب من جديد…'); await new Promise(r => setTimeout(r, Math.min(15000, 2000 * (i + 1)))); } } }
   }
-  if (!token) net(''); go();
+  if (back) { net('عم نكمّل الدخول بـ Google…'); if (S && mem.get('oauth')?.link) location.replace('#me'); }
+  if (!back && !token) net(''); go();
+  if (back) { await googleBack(query); net(''); if (view === 'me') ways(); }
   // Follow the traveller quietly, but only where location is already allowed.
   if (S) { const st = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null); if (st?.state === 'granted') movePlace(6e5).catch(() => {}); }
   if ('serviceWorker' in navigator && !native) navigator.serviceWorker.register('sw.js').catch(() => {});

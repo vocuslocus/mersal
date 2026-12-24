@@ -38,6 +38,16 @@ cp app/build/outputs/apk/release/app-release.apk ../docs/mersal.apk
 
 الخريطة من Mapbox و OpenStreetMap، والمدن والخريطة الاحتياطية (بدون نت) من Natural Earth (ملكية عامة). مكتبة Mapbox GL JS برخصة Mapbox وبتحتاج مفتاح Mapbox عام بملف `docs/config.js`. d3 و topojson-client برخصة ISC. الخطوط Lalezar و Aref Ruqaa و IBM Plex Sans Arabic برخصة OFL.
 
+## الدخول بـ Google
+
+`db/004_google.sql`. الزر بيظهر لحالو لما يتفعّل مزوّد Google بـ Supabase:
+
+1. Google Cloud: عميل OAuth نوع Web application، و Authorized redirect URI: `https://gusbybjwdgemxwguyfqs.supabase.co/auth/v1/callback`
+2. Supabase، Authentication، Sign In / Providers، Google: حط الـ Client ID والـ Client Secret (السر هون بس، مو بالكود).
+3. Supabase، Authentication، URL Configuration: Site URL هو `https://vocuslocus.github.io/mersal/`، و Redirect URLs فيها هالعنوان و `app.mersal://auth`
+
+الفحص: `test/google.sql`. قاعدة التجربة بدها `test/local.sql` قبل ملفات `db/`.
+
 ## الأدمن
 
 `db/003_admin.sql` بيضيف صفحة `#admin`: أرقام عامة، إيقاف حساب، وإصدار رمز استرجاع، بدون محتوى الرسائل. أول أدمن بيتعيّن من SQL Editor: `update app.users set admin = true where handle = '...';`. الفحص: `test/admin.sql`.

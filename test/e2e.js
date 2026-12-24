@@ -59,6 +59,15 @@ const { chromium } = require('playwright'), assert = require('assert'), dir = pr
   await A.click('[data-code]'); await A.click('[data-code]'); await A.waitForSelector('#code[open]'); const given = await A.textContent('#code-v'); await A.click('#code-ok');
   await B.click('#a-reset'); await B.fill('#a-code', given); await B.fill('#a-pass', 'sami-new-pass'); await B.click('#a-go'); await B.waitForSelector('#code[open]'); await B.click('#code-ok'); await B.waitForSelector('#v-write:not([hidden])');
   await A.click('#nav a[href="#write"]');
-  await A.emulateMedia({ colorScheme: 'dark' }); await A.waitForTimeout(400); await shot(A, 'dark');
+  // Google: a cancelled try, a new account, coming back, then linking it to a password account.
+  const D = await open({ width: 390, height: 844 }), gid = require('crypto').randomUUID(), as = id => D.context().addCookies([{ name: 'google', value: id, url: base }]), G = '#a-google .google';
+  await D.click(G); await D.waitForSelector(G); assert.equal(await D.textContent('#a-err'), ''); assert(!D.url().includes('error')); await shot(D, 'google');
+  await as(gid); await D.click(G); await D.waitForSelector('#a-google-new:not([hidden])'); assert(!D.url().includes('code')); assert.equal(await D.inputValue('#a-name'), 'نور Google'); assert(await D.isHidden('#a-pass')); await shot(D, 'google-new');
+  await D.fill('#a-handle', 'noor_' + tag); await D.context().setGeolocation({ latitude: 52.52, longitude: 13.4 }); await D.click('#a-gps'); await D.waitForFunction(() => document.querySelector('#a-where').textContent.startsWith('إنت')); await D.click('#a-go'); await D.waitForSelector('#v-write:not([hidden])');
+  await D.click('#nav a[href="#me"]'); await D.waitForSelector('#m-google-on:not([hidden])'); assert(await D.isHidden('#codebox')); await D.click('#logout'); await D.waitForSelector(G); await D.click(G); await D.waitForSelector('#v-write:not([hidden])');
+  await D.click('#nav a[href="#me"]'); await D.waitForSelector('#m-google-on:not([hidden])'); await D.click('#v-me details:last-child summary'); await D.fill('#d-pass', 'noor_' + tag); await D.click('#delform .danger'); await D.waitForSelector(G);
+  await A.context().addCookies([{ name: 'google', value: gid, url: base }]); await A.click('#nav a[href="#me"]'); await A.click('#m-google .google'); await A.waitForSelector('#m-google-on:not([hidden])'); await shot(A, 'linked');
+  await D.click(G); await D.waitForSelector('#v-write:not([hidden])'); assert((await D.textContent('#who')).includes('ليلى'));
+  await A.click('#nav a[href="#write"]'); await A.emulateMedia({ colorScheme: 'dark' }); await A.waitForTimeout(400); await shot(A, 'dark');
   assert.deepEqual(errs, []); console.log('e2e ok'); await b.close();
 })().catch(e => { console.error(e); process.exit(1); });
