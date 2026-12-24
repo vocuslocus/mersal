@@ -109,3 +109,4 @@ details{margin-top:10px}summary{cursor:pointer;color:var(--mute);min-height:44px
 #map.mapbox>canvas{display:none}
 #map.pick .mapboxgl-canvas-container{cursor:crosshair}
 #zoom{z-index:2}
+.mapboxgl-ctrl button{min-height:0}
