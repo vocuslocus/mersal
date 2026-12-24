@@ -1,5 +1,5 @@
 // Network first, cache as a fallback, so the app opens offline and updates at once.
-const C = 'mersal-1';
+const C = 'mersal-2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {

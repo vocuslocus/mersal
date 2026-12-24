@@ -24,7 +24,7 @@
   const ERR = {
     bad_handle: 'اسم المستخدم لازم يكون 3 إلى 20 حرف إنكليزي صغير أو رقم أو _', bad_pass: 'كلمة السر لازم تكون 8 أحرف على الأقل', taken: 'اسم المستخدم مأخوذ، جرّب غيرو',
     bad_login: 'اسم المستخدم أو كلمة السر غلط', locked: 'محاولات كتير. جرّب بعد 10 دقايق', no_user: 'ما في حدا بهالاسم. تأكد من التهجئة', self: 'هاد إنت! اختار «لنفسي» لتبعت لحالك',
-    blocked: 'ما فيك تبعت لهالشخص', limit: 'وصلت لحد 100 رسالة باليوم. جرّب بكرا', hours: 'السرعة هيك بتخلي الرحلة أطول من 10 سنين. زيد السرعة', legs: 'ما قدرنا نحسب الطريق. جرّب وسيلة تانية', empty: 'الرسالة فاضية', not_yet: 'الرسالة لسا ما وصلت', net: 'ما في اتصال. تأكد من الإنترنت وجرّب مرة تانية'
+    blocked: 'ما فيك تبعت لهالشخص', limit: 'وصلت لحد 100 رسالة باليوم. جرّب بكرا', hours: 'السرعة هيك بتخلي الرحلة أطول من 10 سنين. زيد السرعة', legs: 'ما قدرنا نحسب الطريق. جرّب وسيلة تانية', empty: 'الرسالة فاضية', not_yet: 'الرسالة لسا ما وصلت', paper: 'هالورق لسا مقفول', gps: 'ما قدرنا نحدد مكانك. شغّل خدمة الموقع (GPS) وجرّب مرة تانية', gps_denied: 'مرسال بيشتغل بمكانك الحقيقي بس. اسمح بالموقع من إعدادات المتصفح أو التطبيق، وجرّب مرة تانية', net: 'ما في اتصال. تأكد من الإنترنت وجرّب مرة تانية'
   };
   const PATHS = { mix: 'مختلط', land: 'بر', sea: 'بحر', air: 'جو' }, KIND = { land: 'بر', sea: 'بحر', air: 'جو', wait: 'فرز' };
 
@@ -48,25 +48,40 @@
   let geo, topo;
   try { [geo, topo] = await Promise.all(['geo.json', 'land.json'].map(async f => (await fetch(f)).json())); }
   catch { net('ما قدرنا نحمّل الخريطة. سكّر الصفحة وافتحها من جديد.'); return; }
-  const router = new Router(geo);
+  const router = new Router(geo), lands = topojson.feature(topo, topo.objects.countries).features, album = Album(lands);
   if (MERSAL.mapbox) net('عم نفتح الخريطة…');
   const map = await MapboxMap($('map'), MERSAL.mapbox).catch(() => null) || AtlasMap($('map'), topo); net('');
   const cityLL = c => [c[4], c[3]];
   const fold = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/^ال/, '').trim();
   const index = geo.cities.map(c => [fold(c[0]), fold(c[1]), c]);
   const nearest = ll => geo.cities.reduce((b, c) => { const d = Route.dist(ll, cityLL(c)); return d < b[0] ? [d, c] : b; }, [Infinity, null]);
-  const region = (() => { try { return new Intl.DisplayNames(['ar'], { type: 'region' }); } catch { return null; } })();
 
-  // ---------- place picker: search, map tap, device location ----------
+  // ---------- your own place: GPS only ----------
+  const spotOf = ll => {
+    const [d, c] = nearest(ll), f = lands.find(x => d3.geoContains(x, ll));
+    return { place: d < 12 ? c[0] : `قرب ${c[0]}`, lon: +ll[0].toFixed(1), lat: +ll[1].toFixed(1), country: f ? f.id : c[2] };
+  };
+  const gps = (age = 0) => new Promise((ok, no) => {
+    if (!navigator.geolocation) return no(new Error('gps'));
+    navigator.geolocation.getCurrentPosition(p => ok(spotOf([p.coords.longitude, p.coords.latitude])), e => no(new Error(e.code === 1 ? 'gps_denied' : 'gps')), { enableHighAccuracy: true, timeout: 20000, maximumAge: age });
+  });
+  // Moves your address to where the device is now. True when it really changed.
+  async function movePlace(age) {
+    const v = await gps(age), moved = v.lat !== +S.me.lat || v.lon !== +S.me.lon || v.country !== S.me.country;
+    if (moved || Date.now() - Date.parse(S.me.loc_at || 0) > 36e5) { await call('set_place', { p_place: v.place, p_lat: v.lat, p_lon: v.lon, p_country: v.country }); await sync(true); }
+    return moved;
+  }
+
+  // ---------- destination picker for letters to yourself: search or map tap ----------
   let picking = null;
   function placeField(host, id, label, onset) {
     host.className += ' place-host';
-    host.innerHTML = `<div class="place"><label for="${id}">${label}</label><input id="${id}" autocomplete="off" placeholder="ابحث عن مدينة"><ul class="sug" hidden></ul></div><div class="pickb"><button type="button" aria-pressed="false">حدّد عالخريطة</button><button type="button">مكاني الحالي</button></div><p class="hint" hidden></p>`;
-    const input = host.querySelector('input'), sug = host.querySelector('ul'), [bmap, bgps] = host.querySelectorAll('.pickb button'), hint = host.querySelector('.hint');
+    host.innerHTML = `<div class="place"><label for="${id}">${label}</label><input id="${id}" autocomplete="off" placeholder="ابحث عن مدينة"><ul class="sug" hidden></ul></div><div class="pickb"><button type="button" aria-pressed="false">حدّد عالخريطة</button></div>`;
+    const input = host.querySelector('input'), sug = host.querySelector('ul'), bmap = host.querySelector('.pickb button');
     const f = { value: null };
     const stop = () => { if (picking === f) { picking = null; map.pick(null); caption(); } bmap.setAttribute('aria-pressed', 'false'); };
     f.stop = stop;
-    f.set = (v, quiet) => { f.value = v; input.value = v ? v.place : ''; sug.hidden = true; hint.hidden = true; stop(); if (!quiet) onset(v); };
+    f.set = (v, quiet) => { f.value = v; input.value = v ? v.place : ''; sug.hidden = true; stop(); if (!quiet) onset(v); };
     const atPoint = ll => { const [d, c] = nearest(ll); f.set({ place: d < 12 ? c[0] : `قرب ${c[0]}`, lon: +ll[0].toFixed(1), lat: +ll[1].toFixed(1) }); };
     input.oninput = () => {
       f.value = null; const q = fold(input.value); if (!q) { sug.hidden = true; return; }
@@ -81,12 +96,6 @@
     sug.onkeydown = e => { const li = e.target.closest('li'), n = e.key === 'ArrowDown' ? li.nextSibling : e.key === 'ArrowUp' ? li.previousSibling || input : null; if (n) { e.preventDefault(); (n.firstChild || n).focus(); } };
     host.addEventListener('focusout', e => { if (!host.contains(e.relatedTarget)) setTimeout(() => sug.hidden = true, 150); });
     bmap.onclick = () => { if (picking === f) return stop(); picking?.stop(); picking = f; bmap.setAttribute('aria-pressed', 'true'); caption('اضغط على المكان بالخريطة'); map.pick(atPoint); };
-    bgps.onclick = () => {
-      const fail = () => { hint.hidden = false; hint.textContent = 'ما قدرنا نعرف مكانك. اسمح بالموقع، أو ابحث عن مدينتك.'; };
-      if (!navigator.geolocation) return fail();
-      hint.hidden = false; hint.textContent = 'عم ندوّر على مكانك…';
-      navigator.geolocation.getCurrentPosition(p => atPoint([p.coords.longitude, p.coords.latitude]), fail, { timeout: 15000, maximumAge: 6e5 });
-    };
     return f;
   }
   const caption = t => { $('caption').hidden = !t; $('caption').textContent = t || ''; };
@@ -120,7 +129,7 @@
   const ends = l => { const p = l.legs; return [{ at: p[0].p[0], label: l.from_place }, { at: p[p.length - 1].p.slice(-1)[0], label: l.to_place }]; };
 
   // ---------- compose ----------
-  const D = Object.assign({ to: null, self: null, courier: 'pigeon', cname: COURIERS.custom.name, cpath: 'air', mpath: 'mix', speed: 300, body: '' }, mem.get('draft'));
+  const D = Object.assign({ to: null, self: null, courier: 'pigeon', cname: COURIERS.custom.name, cpath: 'air', mpath: 'mix', speed: 300, paper: 0, body: '' }, mem.get('draft'));
   if (!COURIERS[D.courier]) D.courier = 'pigeon';
   const save = () => mem.set('draft', D);
   $('body').value = D.body; $('o-name').value = D.cname;
@@ -133,7 +142,7 @@
 
   function people() {
     if (D.to !== 'self' && !S.people.some(p => p.id === D.to)) D.to = S.people[0]?.id || null;
-    $('people').innerHTML = S.people.map(p => `<button data-to="${esc(p.id)}" aria-pressed="${D.to === p.id}">${esc(p.name)}<small>${esc(p.place)}</small></button>`).join('') +
+    $('people').innerHTML = S.people.map(p => `<button data-to="${esc(p.id)}" aria-pressed="${D.to === p.id}">${esc(p.name)}<small>${esc(p.place)}${p.n ? `، ${count(+p.n, ['رسالة', 'رسالتين', 'رسائل', 'رسالة'])}` : ''}</small></button>`).join('') +
       `<button data-to="self" aria-pressed="${D.to === 'self'}">لنفسي<small>بمكان تاني</small></button><button data-to="add" aria-expanded="${!$('addform').hidden}">إضافة صديق<small>باسم المستخدم</small></button>`;
     $('self-place').hidden = D.to !== 'self';
   }
@@ -162,6 +171,20 @@
   $('o-speed').onchange = e => { e.target.value = D.speed; };
   $('body').oninput = e => { D.body = e.target.value; save(); };
 
+  function papers() {
+    const rank = S.me.rank || 0; if (D.paper > rank) D.paper = 0;
+    $('papers').innerHTML = album.PAPERS.map((n, i) => `<button type="button" class="p${i}" data-paper="${i}" aria-pressed="${i === D.paper}" ${i > rank ? `disabled title="بينفتح مع رتبة ${album.RANKS[i][1]}"` : ''}>${n}${i > rank ? `<small>${km(album.RANKS[i][0])}</small>` : ''}</button>`).join('');
+    $('body').className = 'p' + D.paper;
+  }
+  $('papers').onclick = e => { const b = e.target.closest('[data-paper]'); if (b) { D.paper = +b.dataset.paper; save(); papers(); } };
+  // Cities near the route; the server secretly picks one to stamp the envelope.
+  function via(p, a, b) {
+    const pts = p.legs.flatMap(l => { const out = [], n = Math.max(1, Math.ceil(l.km / 120)); for (let i = 0; i <= n; i++) out.push(locate([l], i / n).at); return out; });
+    const out = [];
+    for (const c of geo.cities) { const ll = cityLL(c); if (c[0] !== a.place && c[0] !== b.place && pts.some(q => Math.abs(q[1] - ll[1]) < 1.5 && Route.dist(q, ll) < 140)) { out.push([c[0], c[2]]); if (out.length === 40) break; } }
+    return out.length ? out : [[nearest(LL(a))[1][0], nearest(LL(a))[1][2]]];
+  }
+
   let plan = null;
   function compose(keep) {
     if (!S || view !== 'write') return;
@@ -187,14 +210,19 @@
     say($('w-err')); const b = dest(), body = $('body').value.trim(), er = t => { $('w-err').textContent = t; };
     if (!b) return er(D.to === 'self' ? 'اختار المكان يلي بدك تستلمها فيه' : 'اختار لمين الرسالة');
     if (!body) { er(ERR.empty); return $('body').focus(); }
-    const p = planFor(D.courier, S.me, b); if (!p) return er(ERR.legs);
-    if (p.hours > 87600) return er(ERR.hours);
-    $('send').disabled = true; $('send').textContent = 'عم تنطلق…';
+    $('send').disabled = true; $('send').textContent = 'عم نتأكد من مكانك…';
     try {
-      const r = await call('send_letter', { p_to: D.to === 'self' ? null : b.id, p_to_place: b.place, p_body: body, p_courier: D.courier, p_title: D.courier === 'custom' ? D.cname.trim() || COURIERS.custom.name : COURIERS[D.courier].name, p_speed: D.courier === 'custom' ? D.speed : null, p_legs: p.legs.map(l => ({ ...l, h: +l.h.toFixed(4) })), p_hours: p.hours });
+      let moved = false;
+      try { moved = await movePlace(6e4); }
+      catch (x) { if (!/^gps/.test(x.message) || x.message === 'gps_denied' || Date.now() - Date.parse(S?.me.loc_at || 0) > 864e5) throw x; } // no signal: today's fix still counts
+      if (moved) { compose(); er(`صرت بـ ${S.me.place}، فتغيّر الطريق والوقت. اضغط إرسال مرة تانية.`); return; }
+      const p = planFor(D.courier, S.me, b); if (!p) return er(ERR.legs); if (p.hours > 87600) return er(ERR.hours);
+      $('send').textContent = 'عم تنطلق…';
+      const r = await call('send_letter', { p_to: D.to === 'self' ? null : b.id, p_to_place: b.place, p_body: body, p_courier: D.courier, p_title: D.courier === 'custom' ? D.cname.trim() || COURIERS.custom.name : COURIERS[D.courier].name, p_speed: D.courier === 'custom' ? D.speed : null, p_legs: p.legs.map(l => ({ ...l, h: +l.h.toFixed(4) })), p_hours: p.hours, p_paper: D.paper, p_via: D.to === 'self' ? null : via(p, S.me, b) });
       D.body = $('body').value = ''; save(); current = r.id; await sync().catch(() => {}); location.hash = 'transit';
+      if (r.gifts?.length) party_(r.gifts, 'خلّصت مهمة الأسبوع!');
     } catch (x) { say($('w-err'), x); }
-    $('send').disabled = false; $('send').textContent = 'ابعت الرسالة';
+    finally { $('send').disabled = false; $('send').textContent = 'ابعت الرسالة'; }
   };
 
   // ---------- lists ----------
@@ -222,12 +250,12 @@
     if (f) { current = current === f.dataset.focus ? null : f.dataset.focus; renderTransit(); }
     if (r && twice(r, 'أكيد؟ رح تنحذف')) try { await call('remove_letter', { p_id: r.dataset.recall }); await sync(); } catch (x) { net(ERR[x.message] || ERR.net); }
   };
-  const opened = new Set();
+  const opened = new Set(), gifts = new Map();
   function renderInbox() {
     const card = l => {
       const open = opened.has(l.id), fresh = l.to_me && !l.opened_at, id = esc(l.id);
       const st = l.to_me ? `وصلت ${esc(when(Date.parse(l.arrives_at)))}` : l.opened_at ? `انفتحت ${esc(when(Date.parse(l.opened_at)))}` : `وصلت ${esc(when(Date.parse(l.arrives_at)))}، لسا ما انفتحت`;
-      return `<article class="letter"><button class="lt${fresh ? ' new-mail' : ''}" data-open="${id}" aria-expanded="${open}">${head(l)}<div><b>${party(l)}</b><span>${esc(l.title)} من ${esc(l.from_place)}، ${km(l.legs.reduce((s, g) => s + g.km, 0))}</span><span>${st}</span></div></button>${open ? `<div class="page" dir="auto">${esc(l.body)}</div><div class="foot">${l.to_me && !l.mine ? `<button class="link" data-reply="${esc(l.other_id)}">ردّ عليها</button>` : '<span></span>'}<button class="link" data-del="${id}">احذفها من عندي</button></div>` : ''}</article>`;
+      return `<article class="letter"><button class="lt${fresh ? ' new-mail' : ''}" data-open="${id}" aria-expanded="${open}">${head(l)}<div><b>${party(l)}</b><span>${esc(l.title)} من ${esc(l.from_place)}، ${km(l.legs.reduce((s, g) => s + g.km, 0))}</span><span>${st}</span></div></button>${open ? `<div class="page p${+l.paper || 0}" dir="auto">${esc(l.body)}</div>${gifts.has(l.id) ? `<p class="lead">إجا مع الرسالة:</p><div class="gifts">${gifts.get(l.id).map(g => album.stamp(g, g.new ? 'new' : '')).join('')}</div>` : l.road ? `<div class="gifts">${album.stamp({ key: `r:${l.road.c}:${l.road.n}`, n: 1, rarity: +l.road.r || 0 })}</div>` : ''}<div class="foot">${l.to_me && !l.mine ? `<button class="link" data-reply="${esc(l.other_id)}">ردّ عليها</button>` : '<span></span>'}<button class="link" data-del="${id}">احذفها من عندي</button></div>` : ''}</article>`;
     };
     $('inbox').innerHTML = got().map(card).join('') || '<p class="empty">صندوقك فاضي. أول رسالة بتوصلك بتلاقيها هون.</p>';
     $('sent').innerHTML = done().map(card).join(''); $('sent-h').hidden = !done().length;
@@ -239,7 +267,7 @@
       if (o) {
         const l = S.letters.find(x => x.id === o.dataset.open); if (!l) return;
         if (opened.has(l.id)) { opened.delete(l.id); return renderInbox(); }
-        if (l.body == null) { l.body = (await call('open_letter', { p_id: l.id })).body; l.opened_at = new Date(now()).toISOString(); }
+        if (l.body == null) { const r = await call('open_letter', { p_id: l.id }); l.body = r.body; l.road = r.road; l.opened_at = new Date(now()).toISOString(); if (r.gifts?.length) gifts.set(l.id, r.gifts); setTimeout(pull, 300); }
         opened.add(l.id); current = l.id; renderInbox(); badges();
       }
       if (r) { if (!S.people.some(p => p.id === r.dataset.reply)) return net('هالشخص مو من جهات اتصالك'); D.to = r.dataset.reply; save(); location.hash = 'write'; }
@@ -248,13 +276,18 @@
   };
   function badges() {
     const n = got().filter(l => !l.opened_at).length; $('n-inbox').textContent = n || ''; $('n-transit').textContent = moving().length || '';
-    document.title = (n ? `(${n}) ` : '') + 'مرسال'; $('who').innerHTML = `${esc(S.me.name)}<br>${esc(S.me.place)}`;
+    document.title = (n ? `(${n}) ` : '') + 'مرسال'; $('n-album').textContent = fresh().length || ''; $('who').innerHTML = `${esc(S.me.name)}<br>${esc(S.me.place)}`;
   }
 
   // ---------- account ----------
   let mode = 'signup';
-  const authF = placeField($('a-place'), 'ap', 'مدينتك', v => { map.show([], [{ at: LL(v), label: v.place }]); anim = null; map.fit([[v.lon - 12, v.lat - 7], [v.lon + 12, v.lat + 7]]); });
-  const meF = placeField($('m-place'), 'mp', 'مدينتك', v => { map.show([], [{ at: LL(v), label: v.place }]); map.fit([[v.lon - 12, v.lat - 7], [v.lon + 12, v.lat + 7]]); });
+  let here = null;
+  $('a-gps').onclick = async () => {
+    say($('a-err')); $('a-gps').disabled = true; $('a-where').textContent = 'عم ندوّر على مكانك…';
+    try { here = await gps(6e5); $('a-where').textContent = `إنت بـ ${here.place}، ${album.country(here.country)}`; anim = null; caption(''); map.show([], [{ at: LL(here), label: here.place }]); map.fit([[here.lon - 12, here.lat - 7], [here.lon + 12, here.lat + 7]]); }
+    catch (x) { $('a-where').textContent = ''; say($('a-err'), x); }
+    $('a-gps').disabled = false;
+  };
   document.querySelector('#v-auth .seg').onclick = e => {
     const b = e.target.closest('button'); if (!b) return; mode = b.dataset.auth; say($('a-err'));
     document.querySelectorAll('[data-auth]').forEach(x => x.setAttribute('aria-pressed', x === b));
@@ -265,27 +298,61 @@
     e.preventDefault(); say($('a-err')); const hd = $('a-handle').value.trim().toLowerCase(), pw = $('a-pass').value, er = t => { $('a-err').textContent = t; };
     if (mode === 'signup') {
       if (!$('a-name').value.trim()) return er('اكتب اسمك'); if (!/^[a-z0-9_]{3,20}$/.test(hd)) return er(ERR.bad_handle);
-      if (pw.length < 8) return er(ERR.bad_pass); if (new TextEncoder().encode(pw).length > 72) return er('كلمة السر طويلة كتير'); if (!authF.value) return er('اختار مدينتك من القائمة أو من الخريطة');
+      if (pw.length < 8) return er(ERR.bad_pass); if (new TextEncoder().encode(pw).length > 72) return er('كلمة السر طويلة كتير'); if (!here) return er('اضغط «حدّد مكاني» أول شي');
     }
     $('a-go').disabled = true;
     try {
-      const v = authF.value, r = mode === 'login' ? await rpc('login', { p_handle: hd, p_pass: pw }) : await rpc('signup', { p_handle: hd, p_name: $('a-name').value.trim(), p_pass: pw, p_place: v.place, p_lat: v.lat, p_lon: v.lon });
+      const v = here, r = mode === 'login' ? await rpc('login', { p_handle: hd, p_pass: pw }) : await rpc('signup', { p_handle: hd, p_name: $('a-name').value.trim(), p_pass: pw, p_place: v.place, p_lat: v.lat, p_lon: v.lon, p_country: v.country });
       token = r.token; mem.set('token', token); $('a-pass').value = ''; await sync(); history.replaceState(null, '', '#write'); go();
       native?.session(token, MERSAL.url, MERSAL.key);
     } catch (x) { say($('a-err'), x); }
     $('a-go').disabled = false;
   };
-  function drop() { token = null; S = null; mem.set('token', null); mem.set('draft', null); Object.assign(D, { to: null, self: null, body: '' }); $('body').value = ''; opened.clear(); native?.session('', '', ''); $('who').textContent = ''; document.title = 'مرسال'; go(); }
+  function drop() { token = null; S = null; mem.set('token', null); mem.set('draft', null); mem.set('known', null); news.clear(); gifts.clear(); Object.assign(D, { to: null, self: null, paper: 0, body: '' }); $('body').value = ''; opened.clear(); native?.session('', '', ''); $('who').textContent = ''; document.title = 'مرسال'; go(); }
   $('logout').onclick = async () => { try { await call('logout'); } catch (x) { if (x.message === 'net') return net(ERR.net); } if (token) drop(); };
   $('meform').onsubmit = async e => {
-    e.preventDefault(); const v = meF.value, n = $('m-name').value.trim(); say($('m-err'));
-    if (!n) return $('m-err').textContent = 'اكتب اسمك'; if (!v) return $('m-err').textContent = 'اختار مدينتك من القائمة أو من الخريطة';
-    try { await call('update_me', { p_name: n, p_place: v.place, p_lat: v.lat, p_lon: v.lon }); await sync(); location.hash = 'write'; } catch (x) { say($('m-err'), x); }
+    e.preventDefault(); const n = $('m-name').value.trim(); say($('m-err')); if (!n) return $('m-err').textContent = 'اكتب اسمك';
+    try { await call('set_name', { p_name: n }); await sync(); $('m-save').textContent = 'انحفظ'; setTimeout(() => $('m-save').textContent = 'احفظ الاسم', 2000); } catch (x) { say($('m-err'), x); }
+  };
+  $('m-gps').onclick = async () => {
+    say($('m-err')); $('m-gps').disabled = true;
+    try { await movePlace(0); renderMe(); } catch (x) { say($('m-err'), x); }
+    $('m-gps').disabled = false;
+  };
+  const renderMe = () => { $('m-where').textContent = `${S.me.place}${S.me.country ? '، ' + album.country(S.me.country) : ''}`; anim = null; map.show([], [{ at: LL(S.me), label: S.me.place }]); map.fit([[+S.me.lon - 12, +S.me.lat - 7], [+S.me.lon + 12, +S.me.lat + 7]]); };
+  $('invite').onclick = async () => {
+    const t = `راسلني على مرسال، رسايل بتسافر المسافة الحقيقية. اسمي هونيك ${S.me.handle}\nhttps://vocuslocus.github.io/mersal/?add=${S.me.handle}`;
+    if (native?.share) return native.share(t);
+    try { if (navigator.share) await navigator.share({ text: t }); else { await navigator.clipboard.writeText(t); $('invite').textContent = 'انتسخت الدعوة'; setTimeout(() => $('invite').textContent = 'ادعي صديق', 2000); } } catch {}
   };
   $('delform').onsubmit = async e => { e.preventDefault(); say($('d-err')); try { await call('delete_me', { p_pass: $('d-pass').value }); $('d-pass').value = ''; drop(); } catch (x) { say($('d-err'), x); } };
   $('copy').onclick = async () => { try { await navigator.clipboard.writeText(S.me.handle); $('copy').textContent = 'انتسخ'; } catch { getSelection().selectAllChildren($('m-handle')); $('copy').textContent = 'محدّد، انسخو'; } setTimeout(() => $('copy').textContent = 'انسخو', 2000); };
   $('m-people').onclick = async e => { const b = e.target.closest('[data-block]'); if (b && twice(b, 'أكيد؟ ما رح توصلك رسائلو')) try { await call('block_contact', { p_id: b.dataset.block }); await sync(); renderPeople(); } catch (x) { net(ERR[x.message] || ERR.net); } };
-  const renderPeople = () => { $('m-people').innerHTML = S.people.map(p => `<div class="person"><span>${esc(p.name)} <small><bdi>${esc(p.handle)}</bdi>، ${esc(p.place)}</small></span><button class="link" data-block="${esc(p.id)}">احظرو</button></div>`).join('') || '<p class="empty">ما ضفت حدا لسا. عطي اسم المستخدم تبعك لصحابك، أو ضيفهم من صفحة «اكتب».</p>'; };
+  const renderPeople = () => { $('m-people').innerHTML = S.people.map(p => `<div class="person"><span>${esc(p.name)} <small><bdi>${esc(p.handle)}</bdi>، ${esc(p.place)}</small>${p.n ? `<br><small>جسركم: ${count(+p.n, ['رسالة', 'رسالتين', 'رسائل', 'رسالة'])}، ${km(p.km)}</small>` : ''}</span><button class="link" data-block="${esc(p.id)}">احظرو</button></div>`).join('') || '<p class="empty">ما ضفت حدا لسا. عطي اسم المستخدم تبعك لصحابك، أو ضيفهم من صفحة «اكتب».</p>'; };
+
+  // ---------- album ----------
+  const known = () => new Set(mem.get('known') || []), fresh = () => { const k = known(); return (S?.stamps || []).filter(s => !k.has(s.key)); };
+  function party_(list, title) { $('toast').innerHTML = `<b>${esc(title)}</b><div class="gifts">${list.map(g => album.stamp(g, 'new')).join('')}</div>`; $('toast').hidden = false; clearTimeout(party_.t); party_.t = setTimeout(() => $('toast').hidden = true, 6000); }
+  $('toast').onclick = () => { $('toast').hidden = true; };
+  let news = new Set();
+  function renderAlbum() {
+    news = new Set([...news, ...fresh().map(s => s.key)]); mem.set('known', S.stamps.map(s => s.key)); $('n-album').textContent = '';
+    const has = new Map(S.stamps.map(s => [s.key, s])), of = t => S.stamps.filter(s => s.key.startsWith(t + ':')), draw = s => album.stamp(s, news.has(s.key) ? 'new' : '');
+    const r = S.me.rank || 0, k = +S.me.km || 0, a = album.RANKS[r], b = album.RANKS[r + 1], m = album.MISSIONS[S.mission] || album.MISSIONS[0], done = of('w').some(s => s.key.startsWith(`w:${S.week}:`));
+    const d = new Date(now()), left = ((8 - (d.getUTCDay() || 7)) * 24 - d.getUTCHours()) || 1;
+    const sec = (t, sub, html, none) => `<h2>${t} <small>${sub}</small></h2>${html ? `<div class="gifts">${html}</div>` : `<p class="empty">${none}</p>`}`;
+    $('album').innerHTML = `<div class="rank"><p>رتبتك</p><h2>${a[1]}</h2><strong>${km(k)}</strong>${b ? `<div class="bar"><i style="width:${Math.min(100, (k - a[0]) / (b[0] - a[0]) * 100)}%"></i></div><p>باقي ${km(b[0] - k)} لرتبة «${b[1]}» وورق «${album.PAPERS[r + 1]}»</p>` : '<p>وصلت لأعلى رتبة</p>'}</div>
+      <div class="mission${done ? ' done' : ''}"><div><b>${done ? 'خلّصت مهمة الأسبوع' : 'مهمة الأسبوع'}</b><p>${m[0]}</p><small>${done ? 'المهمة الجاية بعد' : 'الطابع المحدود بيخلص بعد'} ${span(left, 1)}</small></div>${done ? draw(of('w').find(s => s.key.startsWith(`w:${S.week}:`))) : '<button id="do-mission">يلا</button>'}</div>` +
+      sec('إنجازات', `${of('s').length} من ${Object.keys(album.SPECIAL).length}`, Object.keys(album.SPECIAL).map(x => has.has('s:' + x) ? draw(has.get('s:' + x)) : album.stamp({ key: 's:' + x }, 'locked').replace('<small></small>', `<small>${album.SPECIAL[x][1]}</small>`)).join('')) +
+      sec('الوسائل', `${of('c').length} من ${Object.keys(COURIERS).length}`, Object.keys(COURIERS).map(x => has.has('c:' + x) ? draw(has.get('c:' + x)) : album.stamp({ key: 'c:' + x, n: 0 }, 'locked')).join('')) +
+      sec('دول', `${of('k').length} من ${album.total}`, of('k').map(draw).join(''), 'كل رسالة بينك وبين صديق بتعطيك طابع دولتو.') +
+      sec('مدن عالطريق', of('r').length || '', of('r').map(draw).join(''), 'كل رسالة بتجيب معها طابع مفاجأة من مدينة مرقت جنبها. في منها نادر وفي ذهبي.') +
+      (of('w').length ? sec('إصدارات أسبوعية', of('w').length, of('w').map(draw).join('')) : '') +
+      '<p class="hint">الطوابع والكيلومترات بتنحسب لما تنفتح الرسالة، إلك ولصديقك. الرسائل لنفسك ما بتنحسب، و«بساط الريح» ما بيزيد كيلومترات.</p>';
+    if (!done) $('do-mission').onclick = () => { if (m[1]) D.courier = m[1]; if (D.to === 'self') D.to = null; save(); location.hash = 'write'; };
+    anim = null; const cs = of('k').map(s => lands.find(f => f.id === s.key.slice(2))).filter(Boolean).map(f => d3.geoCentroid(f));
+    map.show([], cs.map(at => ({ at, label: '' }))); map.fit(cs.length ? cs.concat([LL(S.me)]) : [[+S.me.lon - 25, +S.me.lat - 14], [+S.me.lon + 25, +S.me.lat + 14]]); caption(cs.length ? 'الدول يلي عندك طوابعها' : '');
+  }
 
   // ---------- data ----------
   // Legs come from other people's clients: keep only well-formed numbers.
@@ -294,12 +361,13 @@
     return { ...l, courier: COURIERS[l.courier] ? l.courier : 'mail', legs: ok.length ? ok : [{ k: 'wait', h: 1, km: 0, p: [[0, 0]] }] };
   };
   let busy = null, seen = '';
-  function sync() {
+  async function sync(force) {
+    if (force && busy) await busy.catch(() => {});
     return busy = busy || (async () => {
       const t = Date.now(), r = await call('my_state', { p_sig: S?.sig ?? null }); if (!token) return;
       skew = Date.parse(r.now) - (t + Date.now()) / 2; if (r.same) return net(''); r.letters = r.letters.map(clean);
-      S = r; net(''); badges(); const sig = JSON.stringify([r.people, r.me, r.letters.map(l => [l.id, l.arrived, l.opened_at])]);
-      if (sig !== seen) { seen = sig; if (view === 'transit') renderTransit(); if (view === 'inbox') renderInbox(); if (view === 'write') { people(); compose(true); } }
+      S = r; net(''); badges(); const sig = JSON.stringify([r.people, r.me, r.letters.map(l => [l.id, l.arrived, l.opened_at]), r.stamps.map(x => [x.key, x.n])]);
+      if (sig !== seen) { seen = sig; if (view === 'transit') renderTransit(); if (view === 'inbox') renderInbox(); if (view === 'album') renderAlbum(); if (view === 'write') { people(); papers(); compose(true); } }
     })().finally(() => busy = null);
   }
   const pull = () => { if (token && !document.hidden) sync().catch(x => { if (x.message === 'net') net('ما في اتصال بالخادم. عم نجرّب من جديد…'); }); };
@@ -313,28 +381,37 @@
   // ---------- views ----------
   function go() {
     picking?.stop(); caption(''); tickers = []; anim = null;
-    const h = location.hash.slice(1); view = !token || !S ? 'auth' : ['write', 'transit', 'inbox', 'me'].includes(h) ? h : 'write';
-    for (const v of ['auth', 'write', 'transit', 'inbox', 'me']) $('v-' + v).hidden = v !== view;
+    const h = location.hash.slice(1); view = !token || !S ? 'auth' : ['write', 'transit', 'inbox', 'album', 'me'].includes(h) ? h : 'write';
+    for (const v of ['auth', 'write', 'transit', 'inbox', 'album', 'me']) $('v-' + v).hidden = v !== view;
     $('nav').hidden = view === 'auth'; document.querySelectorAll('#nav a').forEach(a => a.hash === '#' + view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')); $('panel').scrollTop = 0;
     if (view === 'auth') {
       const c = n => { const x = geo.cities.find(c => c[1] === n); return { place: x[0], lon: x[4], lat: x[3] }; }, a = c('Beirut'), b = c('Lisbon');
       preview(router.plan('bottle', LL(a), LL(b)), 'bottle', a, b); caption('مثال: قنينة من بيروت إلى لشبونة');
     }
-    if (view === 'write') { people(); if (D.self) selfF.set(D.self, true); compose(); }
+    if (view === 'write') { const add = mem.get('add'); if (add) { mem.set('add', null); if (add !== S.me.handle && !S.people.some(p => p.handle === add)) { $('addform').hidden = false; $('add-handle').value = add; } } people(); papers(); if (D.self) selfF.set(D.self, true); compose(); }
     if (view === 'transit') renderTransit();
     if (view === 'inbox') renderInbox();
-    if (view === 'me') { $('m-name').value = S.me.name; meF.set({ place: S.me.place, lat: S.me.lat, lon: S.me.lon }); $('m-handle').textContent = S.me.handle; renderPeople(); }
+    if (view === 'album') renderAlbum();
+    if (view === 'me') { $('m-name').value = S.me.name; renderMe(); $('m-handle').textContent = S.me.handle; renderPeople(); }
   }
   addEventListener('hashchange', go);
   // On phones the map steps aside while the keyboard is up.
-  const typing = e => document.body.classList.toggle('typing', e.type === 'focusin' && e.target.matches('textarea,#add-handle,#a-name,#a-handle,#a-pass,#d-pass'));
+  // Bring the map back a moment after typing ends, or the layout moves under the finger and the tap is lost.
+  const typing = e => {
+    clearTimeout(typing.t); const on = e.type === 'focusin' && e.target.matches('textarea,#add-handle,#a-name,#a-handle,#a-pass,#d-pass');
+    if (on) document.body.classList.add('typing'); else typing.t = setTimeout(() => document.body.classList.remove('typing'), 300);
+  };
   document.addEventListener('focusin', typing); document.addEventListener('focusout', typing);
   window.mersalRefresh = pull;
 
+  const invited = new URLSearchParams(location.search).get('add')?.toLowerCase();
+  if (invited) { if (/^[a-z0-9_]{3,20}$/.test(invited)) mem.set('add', invited); history.replaceState(null, '', location.pathname + location.hash); }
   if (token) {
     native?.session(token, MERSAL.url, MERSAL.key); net('عم نفتح الصندوق…');
     for (let i = 0; token && !S; i++) { try { await sync(); } catch (x) { if (x.message === 'net') { net('ما في اتصال بالخادم. عم نجرّب من جديد…'); await new Promise(r => setTimeout(r, Math.min(15000, 2000 * (i + 1)))); } } }
   }
   if (!token) net(''); go();
+  // Follow the traveller quietly, but only where location is already allowed.
+  if (S) { const st = await navigator.permissions?.query({ name: 'geolocation' }).catch(() => null); if (st?.state === 'granted') movePlace(6e5).catch(() => {}); }
   if ('serviceWorker' in navigator && !native) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

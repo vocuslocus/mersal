@@ -11,7 +11,7 @@
 | --- | --- |
 | `docs/` | الموقع (HTML/JS بدون بناء)، وينشره GitHub Pages. التطبيق بيستعمل نفس الملفات |
 | `docs/route.js` | الوسائل وسرعاتها، وحساب الطريق بالبر والبحر والجو |
-| `db/schema.sql` | جداول ودوال Supabase. الخادم وحده بيقرر إيمتى توصل الرسالة |
+| `db/001_schema.sql` | جداول ودوال Supabase. الخادم وحده بيقرر إيمتى توصل الرسالة |
 | `android/` | غلاف WebView مع الموقع الجغرافي وإشعارات الوصول |
 | `test/` | الاختبارات |
 
@@ -19,7 +19,7 @@
 
 ```sh
 node test/route.test.js
-# بدها Postgres محلي فيه pgcrypto بمخطط extensions، ودورين anon و authenticated، و db/schema.sql محمّل
+# بدها Postgres محلي فيه pgcrypto بمخطط extensions، ودورين anon و authenticated، و db/001_schema.sql محمّل
 PGDATABASE=m node test/dev-server.js 8123
 PGDATABASE=m node test/e2e.js
 ```
@@ -37,3 +37,7 @@ cp app/build/outputs/apk/release/app-release.apk ../docs/mersal.apk
 ## مصادر
 
 الخريطة من Mapbox و OpenStreetMap، والمدن والخريطة الاحتياطية (بدون نت) من Natural Earth (ملكية عامة). مكتبة Mapbox GL JS برخصة Mapbox وبتحتاج مفتاح Mapbox عام بملف `docs/config.js`. d3 و topojson-client برخصة ISC. الخطوط Lalezar و Aref Ruqaa و IBM Plex Sans Arabic برخصة OFL.
+
+## المكان والمكافآت
+
+مكان المستخدم بيجي من GPS الجهاز بس، وبينحفظ مقرّب لحوالي 10 كم. الطوابع والرتب والمهمة الأسبوعية بينحسبوا بالخادم (`db/002_rewards.sql`، بعد `db/001_schema.sql`)، وشكلهم بـ `docs/album.js`. فحصهم: `psql -v ON_ERROR_STOP=1 -f test/rewards.sql`.

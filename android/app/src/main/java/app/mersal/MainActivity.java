@@ -68,16 +68,22 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback cb) {
-                if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                if (located()) {
                     cb.invoke(origin, true, false);
                     return;
                 }
                 geo = cb;
                 geoOrigin = origin;
-                requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, 1);
             }
         });
         if (state == null || web.restoreState(state) == null) web.loadUrl(page(getIntent()));
+    }
+
+    /** Precise or approximate, whichever the person chose: the app only keeps about 10 km. */
+    private boolean located() {
+        return checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
     private static String page(Intent i) {
@@ -93,7 +99,7 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int code, String[] names, int[] res) {
         if (code != 1 || geo == null) return;
-        geo.invoke(geoOrigin, res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED, false);
+        geo.invoke(geoOrigin, located(), false);
         geo = null;
     }
 
@@ -122,6 +128,11 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public void share(String text) {
+            startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null));
+        }
+
         /** Called on login, on start, and with empty strings on logout. */
         @JavascriptInterface
         public void session(String token, String url, String key) {
